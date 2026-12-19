@@ -70,6 +70,7 @@ Lighthouse mobile (homepage, local headless, 3 runs, noisy ±3): before 90/86/84
 
 ## Booking is PAUSED (since ~2026-11-26)
 Deliberately offline: `booking-api` is not in PM2; nginx returns 503 for `api.modernexplorer.me` and `/api/availability` etc., `app.modernexplorer.me` redirects to `/booking/` (static `/var/www/booking-paused`).
+**While paused (decision 2026-12-19): the booking path is waitlist + private-tour request — see "Paused lead capture" below. Azimuth hookup is parked until spring; booking-api stays off.**
 **To bring booking back:** (1) restore the nginx config + start `booking-api` (human-in-the-loop: live Stripe), (2) set `BOOKING_ENABLED=1` in `/root/deploy.sh`, (3) set `BOOKING_PAUSED = false` in `src/config/booking.ts`, deploy website.
 
 ## Paused state in the site
@@ -81,3 +82,16 @@ The bare `data` line also hid `src/data/`. Now only `/server/data/` and `/data/`
 ## Mobile header "Book Tour" pill (2026-12-19)
 `Navbar.tsx`: compact pill (`.nav-mobile-book`) between logo and hamburger, ≤767px only (CSS show/hide, no hydration mismatch). Calls `useBooking().open`, fires GA4 `book_tour_tap {location:'mobile_header'}` via `trackEvent`. 48px tall, ~94px wide; hamburger is now a 48px target. Desktop unchanged.
 Verified (headless Playwright, local and live): 17 routes × 360/412px — pill visible, 48px, no wrap/overlap, no horizontal scroll, no "Now Available" text; pill opens the paused drawer. Not tested on a real device.
+
+## Paused lead capture (2026-12-19)
+Drawer (opened by the header pill, Home card, /upcoming card) says "Dates coming soon — join the list or request a private tour." and offers two paths:
+- **Join the list** → `WaitlistModal` with `source='me-waitlist'` (tour-dates variant) → `POST /api/waitlist`. **Consent checkbox is required** (server returns 400 without `consent:true`; applies to the Frontier/membership waitlist too since it shares the modal).
+- **Request a private tour** → `TourRequestForm` (inline) → `POST /api/private-tour` (new; only while `BOOKING_PAUSED`; when unpaused the form goes back to booking-api `/tour-request`). Optional "email me when dates open" checkbox.
+
+Both: stored in `server/data/{waitlist,private-tours}.json` on the droplet (source of truth, `consoleSynced` flag shows push result), pushed to the Console via the **existing** `POST /api/ingest/leads` (`CONSOLE_INGEST_URL/KEY` in marketing `.env`), emails via Resend (requester confirmation + owner notification: waitlist → `waitlist@modernexplorer.me`, private tour → `hello@modernexplorer.me`, override with `PRIVATE_TOUR_NOTIFY_TO`). Rate-limited per IP (6/10 min, in-memory), honeypot, user text HTML-escaped in emails.
+
+Console mapping (no Console change, no Console deploy): waitlist → `type:'expedition-waitlist'`, `source:'me-waitlist'`; private tour → `type:'contact'`, `source:'me-private-tour'`; `meta` = `{schema:'me.lead.v1', kind, phone, desired_date, group_size, interest, consent:{email_updates, text, at}}`; `external_id` `mktg-wl-*` / `mktg-pt-*`.
+**Not versioned:** the Console endpoint has no `/v1` path (only `/api/internal/v1/*` exists). I did not add one — that is a Console change + deploy and the Console is 16 commits behind main. Payload is versioned via `meta.schema`. A dedicated `type` for private tours would also need a Console change (`VALID_TYPES`); use `source` to filter meanwhile.
+**nginx:** added `private-tour` to the marketing-API regex in `/etc/nginx/sites-enabled/modernexplorer` (backup in `/root/nginx-backups/modernexplorer.pre-private-tour.*`). Any new marketing `/api/<x>` route needs the same.
+Side effect to know: the Console auto-creates a `customers` row (stage lead/waitlist) per lead.
+E2E (live, 2026-12-19): both endpoints → 200, both rows landed in the Console with correct source/meta/consent, no mail errors (used `delivered+…@resend.dev` addresses so no real inbox was mailed; the owner notification did go to the real hello@/waitlist@ inboxes). Test leads, their 2 auto-created customers and the local JSON entries were deleted. Missing consent → 400 verified. Playwright 360/412 (routes intercepted): CTA wording, drawer, both forms, consent gate, payloads.
