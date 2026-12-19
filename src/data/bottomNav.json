@@ -1,0 +1,18 @@
+{
+  "_comment": "Config for BottomNav. `items` render in the bar in order. type 'more' opens the sheet. `more.extra` is appended to the links read from navLinks.json (deduped by href). Never list /threshold.",
+  "items": [
+    { "id": "home",    "label": "Home",    "href": "/",               "icon": "home" },
+    { "id": "reports", "label": "Reports", "href": "/field-reports",  "icon": "reports" },
+    { "id": "join",    "label": "Join",    "href": "/membership",     "icon": "join", "accent": true },
+    { "id": "tours",   "label": "Tours",   "href": "/upcoming",       "icon": "tours" },
+    { "id": "more",    "label": "More",    "type": "more",            "icon": "more" }
+  ],
+  "more": {
+    "title": "Explore",
+    "extra": [
+      { "href": "/lab", "label": "Field Lab", "external": true },
+      { "href": "https://www.youtube.com/@ModernExplorer", "label": "YouTube", "external": true, "newTab": true }
+    ],
+    "exclude": ["/threshold"]
+  }
+}
