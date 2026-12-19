@@ -8,10 +8,13 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT      = resolve(__dirname, '..');
+// deploy.sh builds into dist.new / dist-ssr.new and swaps on success (see docs/HANDOFF.md).
+const DIST_DIR  = process.env.DIST_DIR || 'dist';
+const SSR_DIR   = process.env.SSR_DIR  || 'dist-ssr';
 
 const ROUTES = [
   '/',
@@ -26,8 +29,8 @@ const ROUTES = [
 ];
 
 async function prerender() {
-  const { render } = await import('../dist-ssr/entry-server.js');
-  const template   = readFileSync(resolve(ROOT, 'dist/index.html'), 'utf-8');
+  const { render } = await import(pathToFileURL(resolve(ROOT, SSR_DIR, 'entry-server.js')).href);
+  const template   = readFileSync(resolve(ROOT, DIST_DIR, 'index.html'), 'utf-8');
 
   for (const url of ROUTES) {
     process.stdout.write(`  prerender ${url} … `);
@@ -46,9 +49,9 @@ async function prerender() {
     }
 
     if (url === '/') {
-      writeFileSync(resolve(ROOT, 'dist/index.html'), out);
+      writeFileSync(resolve(ROOT, DIST_DIR, 'index.html'), out);
     } else {
-      const dir = resolve(ROOT, 'dist', url.slice(1));
+      const dir = resolve(ROOT, DIST_DIR, url.slice(1));
       mkdirSync(dir, { recursive: true });
       writeFileSync(resolve(dir, 'index.html'), out);
     }

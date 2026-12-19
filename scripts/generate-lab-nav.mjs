@@ -185,6 +185,7 @@ if (/^\\/lab\\/neuromorph\\b/.test(path)) {
 })();
 `;
 
-mkdirSync(join(root, 'dist'), { recursive: true });
-writeFileSync(join(root, 'dist/lab-nav.js'), out);
-console.log('Generated dist/lab-nav.js (' + links.length + ' links)');
+const distDir = process.env.DIST_DIR || 'dist';
+mkdirSync(join(root, distDir), { recursive: true });
+writeFileSync(join(root, distDir, 'lab-nav.js'), out);
+console.log('Generated ' + distDir + '/lab-nav.js (' + links.length + ' links)');

@@ -10,6 +10,10 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# deploy.sh build-then-swap staging dirs
+dist.new
+dist.old
+dist-ssr.new
 *.local
 
 # Environment variables — ignore ALL env files (they hold secrets), keep only the
@@ -21,8 +25,10 @@ dist-ssr
 
 # DB-backed abuse controls for /api/mesa (rate-limit + spend ledger).
 # Persistent SQLite state — never commit it; production uses ME_DATA_DIR outside the repo.
-data
-server/data
+# Deliberately NOT a bare `data` line: that also hid src/data/ (tracked app config), so new
+# files there silently stayed untracked. Only the server's data dir is ignored.
+/server/data/
+/data/
 *.db
 *.db-shm
 *.db-wal
