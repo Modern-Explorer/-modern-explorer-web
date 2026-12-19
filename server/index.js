@@ -139,6 +139,44 @@ app.post('/api/contact', async (req, res) => {
   }
 });
 
+// ── Shared lead helpers (waitlist + private-tour) ─────────────────────────────
+// HTML-escape anything user-supplied before it goes into an email body.
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Tiny in-memory per-IP limiter (public, unauthenticated POSTs that send email).
+const hits = new Map();
+function rateLimited(req, key, max = 6, windowMs = 10 * 60_000) {
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const k = `${key}:${ip}`, now = Date.now();
+  const arr = (hits.get(k) || []).filter(t => now - t < windowMs);
+  arr.push(now); hits.set(k, arr);
+  if (hits.size > 5000) for (const [kk, v] of hits) if (!v.some(t => now - t < windowMs)) hits.delete(kk);
+  return arr.length > max;
+}
+
+const CONSENT_TEXT_WAITLIST = 'I agree to receive emails from Modern Explorer about tour dates and updates. I can unsubscribe at any time.';
+const CONSENT_TEXT_PRIVATE  = 'Also email me when public tour dates open.';
+
+// POST one lead to the VHE Console ingest. Never throws; resolves true on success.
+// Payload schema is tagged meta.schema = 'me.lead.v1' because the Console endpoint
+// itself (/api/ingest/leads) is not path-versioned.
+async function pushLeadToConsole(lead) {
+  if (!CONSOLE_INGEST_KEY) return false;
+  try {
+    const r = await fetch(CONSOLE_INGEST_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CONSOLE_INGEST_KEY}` },
+      body: JSON.stringify(lead),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) { console.error('[marketing→Console] ingest', r.status, await r.text().catch(() => '')); return false; }
+    return true;
+  } catch (err) {
+    console.error('[marketing→Console] ingest error:', err.message);
+    return false;
+  }
+}
+
 // ── WAITLIST ──────────────────────────────────────────────────────────────────
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -155,6 +193,7 @@ function saveWaitlist(entries) {
 }
 
 const WAITLIST_INTEREST_LABELS = {
+  'general-tour':        'Crestone Walking Tour dates',
   'expeditions-tours':   'Expeditions & Tours',
   'uap-research':        'UAP Research',
   'cryptozoology':       'Cryptozoology',
@@ -192,10 +231,12 @@ async function sendMail({ from, to, replyTo, subject, html }) {
 }
 
 app.post('/api/waitlist', async (req, res) => {
-  const { name, email, phone, interest, message, source, website } = req.body;
+  const { name, email, phone, interest, message, source, website, consent } = req.body;
 
   // Honeypot
   if (website) return res.json({ ok: true });
+  if (rateLimited(req, 'waitlist')) return res.status(429).json({ error: 'Too many requests. Please try again in a few minutes.' });
+  if (consent !== true) return res.status(400).json({ error: 'Please tick the box so we can email you.' });
 
   if (!name || !name.trim()) {
     return res.status(400).json({ error: 'Name is required.' });
@@ -210,7 +251,9 @@ app.post('/api/waitlist', async (req, res) => {
   const trimmedMsg      = message?.trim() || null;
   const trimmedInterest = interest?.trim() || null;
   const interestLabel   = WAITLIST_INTEREST_LABELS[trimmedInterest] || trimmedInterest || 'Not specified';
-  const sourceLabel     = source || 'unknown';
+  const sourceLabel     = String(source || 'unknown').slice(0, 60);
+  const isTours         = sourceLabel === 'me-waitlist'; // public tour-dates list (booking paused)
+  const consentRec      = { email_updates: true, text: CONSENT_TEXT_WAITLIST, at: new Date().toISOString() };
 
   const entries = loadWaitlist();
   const isNew   = !entries.find(e => e.email === trimmedEmail);
@@ -224,6 +267,8 @@ app.post('/api/waitlist', async (req, res) => {
       interest: trimmedInterest,
       message: trimmedMsg,
       source: sourceLabel,
+      consent: consentRec,
+      consoleSynced: false,
       createdAt: new Date().toISOString(),
     };
     entries.push(savedEntry);
@@ -241,9 +286,10 @@ app.post('/api/waitlist', async (req, res) => {
       : `<span style="background:#f59e0b;color:#fff;border-radius:3px;padding:2px 8px;font-size:11px;font-weight:700;letter-spacing:.06em">REPEAT</span>`;
     const ts = new Date().toUTCString();
 
+    const listName = isTours ? 'Tour dates list' : 'Waitlist';
     const notifSubject = isNew
-      ? `Waitlist: ${interestLabel} — ${displayName}`
-      : `Waitlist (repeat): ${interestLabel} — ${displayName}`;
+      ? `${listName}: ${interestLabel} — ${displayName}`
+      : `${listName} (repeat): ${interestLabel} — ${displayName}`;
 
     const notifHtml = `
       <div style="font-family:system-ui,sans-serif;max-width:580px;margin:0 auto;color:#1a1a1a">
@@ -257,20 +303,20 @@ app.post('/api/waitlist', async (req, res) => {
           <table style="width:100%;border-collapse:collapse;font-size:14px">
             <tr style="background:#fff">
               <td style="padding:11px 20px;border-bottom:1px solid #eee;width:110px;color:#555;font-weight:600;white-space:nowrap">Name</td>
-              <td style="padding:11px 20px;border-bottom:1px solid #eee;font-weight:600">${trimmedName}</td>
+              <td style="padding:11px 20px;border-bottom:1px solid #eee;font-weight:600">${esc(trimmedName)}</td>
             </tr>
             <tr>
               <td style="padding:11px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600">Email</td>
-              <td style="padding:11px 20px;border-bottom:1px solid #eee"><a href="mailto:${trimmedEmail}" style="color:#1a6cbf">${trimmedEmail}</a></td>
+              <td style="padding:11px 20px;border-bottom:1px solid #eee"><a href="mailto:${esc(trimmedEmail)}" style="color:#1a6cbf">${esc(trimmedEmail)}</a></td>
             </tr>
-            ${trimmedPhone ? `<tr style="background:#fff"><td style="padding:11px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600">Phone</td><td style="padding:11px 20px;border-bottom:1px solid #eee">${trimmedPhone}</td></tr>` : ''}
+            ${trimmedPhone ? `<tr style="background:#fff"><td style="padding:11px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600">Phone</td><td style="padding:11px 20px;border-bottom:1px solid #eee">${esc(trimmedPhone)}</td></tr>` : ''}
             <tr${trimmedPhone ? '' : ' style="background:#fff"'}>
               <td style="padding:11px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600">Interest</td>
-              <td style="padding:11px 20px;border-bottom:1px solid #eee;color:#0b0f1c;font-weight:600">${interestLabel}</td>
+              <td style="padding:11px 20px;border-bottom:1px solid #eee;color:#0b0f1c;font-weight:600">${esc(interestLabel)}</td>
             </tr>
             <tr style="background:#fff">
               <td style="padding:11px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600">Source</td>
-              <td style="padding:11px 20px;border-bottom:1px solid #eee;font-family:ui-monospace,monospace;font-size:12px;color:#666">${sourceLabel}</td>
+              <td style="padding:11px 20px;border-bottom:1px solid #eee;font-family:ui-monospace,monospace;font-size:12px;color:#666">${esc(sourceLabel)}</td>
             </tr>
             <tr>
               <td style="padding:11px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600">Signed</td>
@@ -284,7 +330,7 @@ app.post('/api/waitlist', async (req, res) => {
           ${trimmedMsg ? `
           <div style="padding:16px 20px 20px;border-top:1px solid #eee">
             <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#888">Their message</p>
-            <p style="margin:0;color:#222;line-height:1.75;white-space:pre-wrap;font-size:14px;font-style:italic">"${trimmedMsg}"</p>
+            <p style="margin:0;color:#222;line-height:1.75;white-space:pre-wrap;font-size:14px;font-style:italic">"${esc(trimmedMsg)}"</p>
           </div>` : ''}
         </div>
         <div style="padding:10px 20px;background:#f0f0ec;border:1px solid #e5e5e0;border-top:none;border-radius:0 0 6px 6px">
@@ -306,16 +352,19 @@ app.post('/api/waitlist', async (req, res) => {
         await sendMail({
           from:    'Modern Explorer <hello@modernexplorer.me>',
           to:      trimmedEmail,
-          subject: `You're on the waitlist — Modern Explorer`,
+          subject: isTours ? `You're on the list for tour dates — Modern Explorer` : `You're on the waitlist — Modern Explorer`,
           html: `
             <div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto;color:#1a1a1a">
               <div style="background:#0b0f1c;padding:24px 28px;border-radius:6px 6px 0 0">
                 <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#cbf36e;opacity:.8">Modern Explorer · The Frontier</p>
-                <h1 style="margin:8px 0 0;font-size:22px;color:#fff">You're on the list, ${firstName}.</h1>
+                <h1 style="margin:8px 0 0;font-size:22px;color:#fff">You're on the list, ${esc(firstName)}.</h1>
               </div>
               <div style="background:#f8f8f6;padding:28px;border:1px solid #e5e5e0;border-top:none">
-                <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#333">The Frontier isn't open yet — but when it is, you'll hear first. Founding members get locked-in rates and a founding badge that never resets.</p>
-                <p style="margin:0;font-size:15px;line-height:1.7;color:#333">Until then, explore what we're building at <a href="https://modernexplorer.me/membership" style="color:#1a6cbf">modernexplorer.me/membership</a>.</p>
+                ${isTours
+                  ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#333">Tour dates for the Crestone Walking Tour aren't published yet — as soon as they are, we'll email you first.</p>
+                <p style="margin:0;font-size:15px;line-height:1.7;color:#333">Want a group of your own in the meantime? You can request a private tour any time at <a href="https://modernexplorer.me/upcoming" style="color:#1a6cbf">modernexplorer.me/upcoming</a>.</p>`
+                  : `<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#333">The Frontier isn't open yet — but when it is, you'll hear first. Founding members get locked-in rates and a founding badge that never resets.</p>
+                <p style="margin:0;font-size:15px;line-height:1.7;color:#333">Until then, explore what we're building at <a href="https://modernexplorer.me/membership" style="color:#1a6cbf">modernexplorer.me/membership</a>.</p>`}
               </div>
               <div style="padding:12px 28px;background:#f0f0ec;border:1px solid #e5e5e0;border-top:none;border-radius:0 0 6px 6px">
                 <p style="margin:0;font-size:11px;color:#999">Modern Explorer · Crestone, CO · You're receiving this because you joined our waitlist.</p>
@@ -330,25 +379,98 @@ app.post('/api/waitlist', async (req, res) => {
     console.warn('Waitlist: email skipped — RESEND_API_KEY not configured');
   }
 
-  // Console Leads sync — fire-and-forget, never blocks or throws.
-  if (savedEntry && CONSOLE_INGEST_KEY) {
-    const ctrl = new AbortController();
-    setTimeout(() => ctrl.abort(), 5000);
-    fetch(CONSOLE_INGEST_URL, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CONSOLE_INGEST_KEY}` },
-      body: JSON.stringify({
-        type:        'expedition-waitlist',
-        email:       savedEntry.email,
-        name:        savedEntry.name    || null,
-        message:     savedEntry.message || null,
-        source:      savedEntry.source,
-        external_id: `mktg-wl-${savedEntry.id}`,
-        ts:          savedEntry.createdAt,
-      }),
-      signal: ctrl.signal,
-    }).catch(err => console.error('[marketing→Console] waitlist sync error:', err.message));
+  // Console Leads sync. Awaited (5s cap) so a failure is recorded on the entry for later
+  // backfill instead of being lost; never fails the signup itself.
+  if (savedEntry) {
+    const ok = await pushLeadToConsole({
+      type:        'expedition-waitlist',
+      email:       savedEntry.email,
+      name:        savedEntry.name    || null,
+      message:     savedEntry.message || null,
+      source:      savedEntry.source,
+      external_id: `mktg-wl-${savedEntry.id}`,
+      ts:          savedEntry.createdAt,
+      meta:        { schema: 'me.lead.v1', kind: isTours ? 'tour-dates-waitlist' : 'waitlist', interest: trimmedInterest, phone: trimmedPhone, consent: consentRec },
+    });
+    if (ok) { const all = loadWaitlist(); const e = all.find(x => x.id === savedEntry.id); if (e) { e.consoleSynced = true; saveWaitlist(all); } }
   }
+
+  res.json({ ok: true });
+});
+
+// ── PRIVATE TOUR REQUESTS ─────────────────────────────────────────────────────
+// Booking is paused (see src/config/booking.ts). Private-tour requests are stored
+// locally (source of truth), pushed to the Console as leads (source 'me-private-tour'),
+// confirmed to the requester, and announced to the owner.
+const PRIVATE_FILE = path.join(__dirname, 'data', 'private-tours.json');
+function loadPrivate() { try { return JSON.parse(fs.readFileSync(PRIVATE_FILE, 'utf8')); } catch { return []; } }
+function savePrivate(e) { fs.mkdirSync(path.dirname(PRIVATE_FILE), { recursive: true }); fs.writeFileSync(PRIVATE_FILE, JSON.stringify(e, null, 2)); }
+const PRIVATE_NOTIFY_TO = process.env.PRIVATE_TOUR_NOTIFY_TO || 'hello@modernexplorer.me';
+
+app.post('/api/private-tour', async (req, res) => {
+  const { name, email, phone, desired_date, group_size, notes, consent_updates, website } = req.body || {};
+  if (website) return res.json({ ok: true });                       // honeypot
+  if (rateLimited(req, 'private-tour')) return res.status(429).json({ error: 'Too many requests. Please try again in a few minutes.' });
+
+  const nm = String(name || '').trim().slice(0, 120);
+  const em = String(email || '').trim().toLowerCase().slice(0, 200);
+  if (!nm) return res.status(400).json({ error: 'Name is required.' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return res.status(400).json({ error: 'A valid email address is required.' });
+
+  const entry = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name: nm, email: em,
+    phone: String(phone || '').trim().slice(0, 40) || null,
+    desired_date: String(desired_date || '').trim().slice(0, 120) || null,
+    group_size: Math.min(Math.max(parseInt(group_size, 10) || 0, 0), 500) || null,
+    notes: String(notes || '').trim().slice(0, 2000) || null,
+    source: 'me-private-tour',
+    // Transactional replies need no consent; this records only the optional "tell me when dates open" opt-in.
+    consent: { email_updates: consent_updates === true, text: CONSENT_TEXT_PRIVATE, at: new Date().toISOString() },
+    consoleSynced: false,
+    createdAt: new Date().toISOString(),
+  };
+  const all = loadPrivate(); all.push(entry); savePrivate(all);
+
+  const firstName = entry.name.split(' ')[0];
+  const rows = [
+    ['Name', entry.name], ['Email', entry.email], ['Phone', entry.phone], ['Preferred date / time', entry.desired_date],
+    ['Group size', entry.group_size], ['Wants date updates', entry.consent.email_updates ? 'Yes (opted in)' : 'No'],
+  ].filter(r => r[1]);
+  if (mailConfigured()) {
+    try {
+      await sendMail({
+        from: 'Modern Explorer <hello@modernexplorer.me>', to: PRIVATE_NOTIFY_TO, replyTo: entry.email,
+        subject: `Private tour request — ${entry.name}${entry.group_size ? ` (${entry.group_size})` : ''}`,
+        html: `<div style="font-family:system-ui,sans-serif;max-width:580px;margin:0 auto;color:#1a1a1a">
+          <div style="background:#0b0f1c;padding:22px 28px;border-radius:6px 6px 0 0"><p style="margin:0;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#cbf36e">Modern Explorer · Private Tour</p><h1 style="margin:6px 0 0;font-size:19px;color:#fff">New private tour request</h1></div>
+          <div style="background:#f8f8f6;border:1px solid #e5e5e0;border-top:none"><table style="width:100%;border-collapse:collapse;font-size:14px">
+          ${rows.map(([k, v]) => `<tr><td style="padding:10px 20px;border-bottom:1px solid #eee;color:#555;font-weight:600;white-space:nowrap">${esc(k)}</td><td style="padding:10px 20px;border-bottom:1px solid #eee">${esc(v)}</td></tr>`).join('')}
+          </table>${entry.notes ? `<div style="padding:16px 20px"><p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#888">Notes</p><p style="margin:0;white-space:pre-wrap;line-height:1.7;font-size:14px">${esc(entry.notes)}</p></div>` : ''}</div>
+          <p style="margin:0;padding:10px 20px;background:#f0f0ec;border:1px solid #e5e5e0;border-top:none;border-radius:0 0 6px 6px;font-size:11px;color:#aaa">Reply-To is the requester. Also logged in the VHE Console (source me-private-tour).</p></div>`,
+      });
+      await sendMail({
+        from: 'Modern Explorer <hello@modernexplorer.me>', to: entry.email, replyTo: 'hello@modernexplorer.me',
+        subject: 'We got your private tour request — Modern Explorer',
+        html: `<div style="font-family:system-ui,sans-serif;max-width:600px;margin:0 auto;color:#1a1a1a">
+          <div style="background:#0b0f1c;padding:24px 28px;border-radius:6px 6px 0 0"><p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#cbf36e">Modern Explorer · Crestone, CO</p><h1 style="margin:8px 0 0;font-size:22px;color:#fff">Request received, ${esc(firstName)}.</h1></div>
+          <div style="background:#f8f8f6;padding:28px;border:1px solid #e5e5e0;border-top:none">
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:#333">Thanks for asking about a private Crestone Walking Tour. We'll be in touch within 24 hours to talk dates, group size and pricing. No payment is taken until we confirm with you.</p>
+          <p style="margin:0;font-size:15px;line-height:1.7;color:#333">Just reply to this email if you want to add anything.</p></div>
+          <div style="padding:12px 28px;background:#f0f0ec;border:1px solid #e5e5e0;border-top:none;border-radius:0 0 6px 6px"><p style="margin:0;font-size:11px;color:#999">Modern Explorer · Crestone, CO · You're receiving this because you requested a private tour.</p></div></div>`,
+      });
+    } catch (mailErr) { console.error('Private tour mail error:', mailErr.message); }
+  } else {
+    console.warn('Private tour: email skipped — RESEND_API_KEY not configured');
+  }
+
+  const ok = await pushLeadToConsole({
+    type: 'contact', email: entry.email, name: entry.name, source: 'me-private-tour',
+    message: [entry.desired_date && `Preferred: ${entry.desired_date}`, entry.group_size && `Group: ${entry.group_size}`, entry.notes].filter(Boolean).join('\n') || null,
+    external_id: `mktg-pt-${entry.id}`, ts: entry.createdAt,
+    meta: { schema: 'me.lead.v1', kind: 'private-tour', phone: entry.phone, desired_date: entry.desired_date, group_size: entry.group_size, consent: entry.consent },
+  });
+  if (ok) { const a2 = loadPrivate(); const e = a2.find(x => x.id === entry.id); if (e) { e.consoleSynced = true; savePrivate(a2); } }
 
   res.json({ ok: true });
 });
