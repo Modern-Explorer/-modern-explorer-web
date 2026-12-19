@@ -1,0 +1,51 @@
+# HANDOFF — Mobile BottomNav
+
+## What shipped
+A floating, pill-shaped bottom nav bar for mobile (≤767px). Desktop, the top `Navbar`, and the hamburger are unchanged.
+
+- `src/components/BottomNav.tsx` — mounted once in `App.tsx` and `entry-server.tsx` (next to `Navbar`) so it is in the prerendered HTML. Show/hide is **CSS only** (`index.css`, 767px breakpoint) → no hydration mismatch / layout shift.
+- `src/data/bottomNav.json` — items + More-sheet config (see below).
+- `src/utils/track.ts` — `trackBottomNav(label)` fires GA4 `bottom_nav_tap` `{ item_label }` when `window.gtag` exists. Called on every bar and More-sheet tap. (VHE `site_id` tracker intentionally NOT added.)
+- `index.css` — `BottomNav` block at the end; Mesa mobile offsets (`.mesa-orb`/`.mesa-chat` ≤480px rule + a 481–767px block in `Mesa.tsx`).
+
+Items: Home `/` · Reports `/field-reports` · **Join** `/membership` (centre, accent) · Tours `/upcoming` · More (sheet).
+**Tours → `/upcoming`**: that page *is* the tours page (title "Upcoming Tours & Expeditions", `#mesa-tours` section), so no homepage anchor was needed.
+More sheet = `navLinks.json` (same source as hamburger) + `more.extra` (Field Lab `/lab`, YouTube), deduped by href, `more.exclude` removes `/threshold`.
+
+Behaviour: `aria-current` on active item, 48px+ targets, `:focus-visible` ring, reduced-motion respected, Esc / overlay / ✕ close the sheet (focus restored), sheet closes on route change, body scroll locked while open, bar slides away when the on-screen keyboard is open (`html.bn-kb-open`, visualViewport + focused text field), `env(safe-area-inset-bottom)` honoured, mobile footer gets extra bottom padding (`#root > footer`).
+
+## Config: `src/data/bottomNav.json`
+```json
+{ "items": [ { "id", "label", "href", "icon": "home|reports|join|tours|more", "accent?": true, "type?": "more" } ],
+  "more": { "title", "extra": [ { "href", "label", "external?", "newTab?" } ], "exclude": ["/threshold"] } }
+```
+Exactly one `type: "more"` item opens the sheet. New icons: add a path to `PATHS` in `BottomNav.tsx`.
+
+## Z-index map
+| z | layer |
+|---|---|
+| 100 | Navbar |
+| **8000** | **BottomNav bar** |
+| 8001 / 8002 | More-sheet overlay / sheet |
+| 9000 | `.mcd-sheet-overlay` |
+| 9990 | FieldReports overlay |
+| 9997–9999 | Mesa field note / chat / orb; BookingDrawer (backdrop 9998, drawer 9999); WaitlistModal (9998/9999) |
+| 10100 | WaiverModal |
+
+Mesa (9997+) would paint over the More sheet, so `html.bn-sheet-open` hides Mesa while the sheet is open.
+Mesa vs BookingDrawer (both 9999) was checked at 360px: **not a real overlap** — the drawer is later in the DOM and covers the orb and the bar. No change made.
+
+## CSS contract
+`--bn-h` (64px) and `--bn-offset` (= bar + 12px inset + safe-area) are defined on `:root`. Anything fixed to the bottom on mobile should use `bottom: calc(var(--bn-offset) + …)`.
+
+## Porting to another site
+1. Copy `BottomNav.tsx`, `bottomNav.json`, `utils/track.ts`, and the "BottomNav" block of `index.css`.
+2. Edit `bottomNav.json` (items, extras, excludes). The component expects a `navLinks.json` array of `{href,label,external?}` — point the import at that site's nav source.
+3. Map colours: uses `--accent`, `--accent-dim`, `--text`, `--text-muted`, `--border`, `--font-heading`; define them or edit the CSS.
+4. Mount `<BottomNav />` inside the Router next to the top nav, in both client and SSR entry.
+5. Lift any bottom-fixed widgets (chat launchers, cookie bars) with `--bn-offset`; keep their z-index above 8002 only if they should cover the bar.
+6. Tracking: `track.ts` is a no-op without `gtag`; swap the event name/params as needed.
+
+## Verification done
+Playwright (headless, 360 & 412px, 15 routes incl. 404): bar visible, on top, ≥48px targets, no horizontal scroll, Mesa orb clear of bar, footer content clear of bar, More sheet opens/closes (button, Esc, overlay), `/threshold` absent. Not tested on a real device keyboard (logic is visualViewport-based).
+Lighthouse mobile (homepage, local headless, 3 runs, noisy ±3): before 90/86/84 (median 86); see deploy notes for after.

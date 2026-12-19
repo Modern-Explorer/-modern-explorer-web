@@ -7,6 +7,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { BookingProvider } from './context/BookingContext';
 import { WaitlistProvider } from './context/WaitlistContext';
 import Navbar from './components/Navbar';
+import BottomNav from './components/BottomNav';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
 import StructuredData, { LOCAL_BUSINESS_SCHEMA } from './components/StructuredData';
@@ -35,6 +36,7 @@ export function render(url: string): { html: string; head: string } {
             <StructuredData data={LOCAL_BUSINESS_SCHEMA} />
             <ScrollToTop />
             <Navbar />
+            <BottomNav />
             <Suspense fallback={<div style={{ minHeight: 'calc(100vh - 72px)' }} />}>
               <Routes>
                 <Route path="/"               element={<Home />} />

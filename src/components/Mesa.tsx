@@ -328,6 +328,13 @@ export default function Mesa() {
         .mesa-msgs::-webkit-scrollbar-thumb { background:rgba(203,243,110,.14); border-radius:2px; }
         .mesa-input::placeholder { color:rgba(100,160,80,.38); }
         .mesa-input:focus { outline:none; }
+        /* Mobile: clear the BottomNav (--bn-offset = bar + inset + safe area). */
+        @media (max-width:767px) {
+          .mesa-orb { bottom:calc(var(--bn-offset, 0px) + 12px); right:16px; }
+          .mesa-chat { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px); right:16px;
+            width:calc(100vw - 32px); height:min(530px, calc(100dvh - var(--bn-offset, 0px) - 64px - 12px - 12px - 24px - 72px)); }
+          .mesa-field-note-box { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px) !important; right:16px !important; max-width:calc(100vw - 32px) !important; }
+        }
       `}</style>
 
       {/* ── FIELD NOTE ───────────────────────────────────────────────────── */}

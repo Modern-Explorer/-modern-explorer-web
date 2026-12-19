@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import BottomNav from './components/BottomNav';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
 import Analytics from './components/Analytics';
@@ -83,6 +84,7 @@ function AppInner() {
       <StructuredData data={LOCAL_BUSINESS_SCHEMA} />
       <ScrollToTop />
       <Navbar />
+      <BottomNav />
       {/* min-height prevents Footer from appearing above fold while lazy chunks load,
           which would cause CLS≈1 when the route renders and pushes Footer down. */}
       <Suspense fallback={<div style={{ minHeight: 'calc(100vh - 72px)' }} />}>
