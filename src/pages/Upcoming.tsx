@@ -211,7 +211,7 @@ export default function Upcoming() {
                 className="btn btn-primary"
                 style={{ fontSize: 15, padding: '15px 36px' }}
               >
-                Book This Tour
+                {BOOKING_PAUSED ? 'Join the list or request a private tour' : 'Book This Tour'}
               </button>
             </div>
           </div>

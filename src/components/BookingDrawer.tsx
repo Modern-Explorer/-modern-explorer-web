@@ -2,9 +2,10 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { useBooking } from '../context/BookingContext';
-import { Link } from 'react-router-dom';
 import WaiverModal, { type WaiverDoc } from './WaiverModal';
 import { BOOKING_PAUSED } from '../config/booking';
+import { useWaitlist } from '../context/WaitlistContext';
+import { trackEvent } from '../utils/track';
 
 // ─── Stripe & API config ──────────────────────────────────────────────────────
 // loadStripe() deferred to first drawer open — avoids loading 750 KB of Stripe CDN
@@ -122,7 +123,8 @@ function InfoTooltip({ text }: { text: string }) {
 
 // ─── Tour Request Form ────────────────────────────────────────────────────────
 function TourRequestForm({ onBack }: { onBack: () => void }) {
-  const [form, setForm] = useState({ name: '', email: '', desired_date: '', preferred_time: '', group_size: '', notes: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', desired_date: '', preferred_time: '', group_size: '', notes: '' });
+  const [consentUpdates, setConsentUpdates] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted,  setSubmitted]  = useState(false);
   const [error,      setError]      = useState<string | null>(null);
@@ -134,11 +136,23 @@ function TourRequestForm({ onBack }: { onBack: () => void }) {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/tour-request`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, group_size: Number(form.group_size) || 1 }),
-      });
+      // While booking is paused the retired booking-api is offline: requests go to the marketing
+      // server (/api/private-tour), which emails both sides and logs a Console lead.
+      const res = BOOKING_PAUSED
+        ? await fetch('/api/private-tour', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: form.name, email: form.email, phone: form.phone || undefined,
+              desired_date: [form.desired_date, form.preferred_time].filter(Boolean).join(' '),
+              group_size: Number(form.group_size) || 1, notes: form.notes, consent_updates: consentUpdates,
+            }),
+          })
+        : await fetch(`${API_URL}/tour-request`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...form, group_size: Number(form.group_size) || 1 }),
+          });
       const data = await res.json() as { ok?: boolean; error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Request failed');
       setSubmitted(true);
@@ -163,9 +177,9 @@ function TourRequestForm({ onBack }: { onBack: () => void }) {
         <p style={{ fontFamily: 'var(--font-alt)', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 10 }}>Request Received</p>
         <p style={{ fontFamily: 'var(--font-heading)', fontSize: 20, fontWeight: 600, color: 'var(--text)', marginBottom: 12 }}>We'll be in touch soon.</p>
         <p style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.7, maxWidth: 320, margin: '0 auto 28px' }}>
-          Your request has been received. We will contact you within 24 hours to confirm availability.
+          Your request has been received{BOOKING_PAUSED ? ' — check your inbox for a confirmation' : ''}. We will contact you within 24 hours to confirm availability.
         </p>
-        <button className="btn btn-ghost" onClick={onBack} style={{ width: '100%', justifyContent: 'center' }}>← Back to booking options</button>
+        <button className="btn btn-ghost" onClick={onBack} style={{ width: '100%', justifyContent: 'center' }}>{BOOKING_PAUSED ? '← Back' : '← Back to booking options'}</button>
       </div>
     );
   }
@@ -206,6 +220,13 @@ function TourRequestForm({ onBack }: { onBack: () => void }) {
             </div>
           </div>
 
+          {BOOKING_PAUSED && (
+            <div>
+              <label style={labelStyle}>Phone (optional)</label>
+              <input style={inputStyle} type="tel" autoComplete="tel" placeholder="+1 (555) 000-0000" value={form.phone} onChange={e => setField('phone', e.target.value)} onFocus={onFocus} onBlur={onBlur} />
+            </div>
+          )}
+
           <div>
             <label style={labelStyle}>Group Size *</label>
             <input style={inputStyle} type="number" required min="1" max="100" placeholder="e.g. 15" value={form.group_size} onChange={e => setField('group_size', e.target.value)} onFocus={onFocus} onBlur={onBlur} />
@@ -222,6 +243,12 @@ function TourRequestForm({ onBack }: { onBack: () => void }) {
               onBlur={onBlur as any}
             />
           </div>
+          {BOOKING_PAUSED && (
+            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', fontFamily: 'var(--font-alt)', fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)' }}>
+              <input type="checkbox" checked={consentUpdates} onChange={e => setConsentUpdates(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1, flexShrink: 0, accentColor: '#cbf36e' }} />
+              <span>Also email me when public tour dates open.</span>
+            </label>
+          )}
         </div>
 
         {error && (
@@ -1240,6 +1267,9 @@ function ConfirmationScreen({ booking, onReset }: { booking: BookingResult; onRe
 // ─── Main BookingDrawer ───────────────────────────────────────────────────────
 export default function BookingDrawer() {
   const { isOpen, close } = useBooking();
+  const { open: openWaitlist } = useWaitlist();
+  const [pausedView, setPausedView] = useState<'choose' | 'private'>('choose');
+  useEffect(() => { if (!isOpen) setPausedView('choose'); }, [isOpen]);
 
   // Defer Stripe.js CDN load until the drawer first opens. loadStripe() injects
   // ~750 KB from stripe.com; doing it at module-level was competing with LCP images.
@@ -1369,16 +1399,29 @@ export default function BookingDrawer() {
           <style>{`@media (max-width: 767px) { .bk-paused-drawer { width: 100% !important; min-width: 0 !important; } }`}</style>
           <button onClick={close} aria-label="Close"
             style={{ position: 'absolute', top: 14, right: 14, width: 40, height: 40, borderRadius: '50%', background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', fontSize: 18, cursor: 'pointer' }}>✕</button>
-          <div style={{ margin: 'auto', padding: '0 28px', textAlign: 'center' }}>
-            <p style={{ fontFamily: 'var(--font-heading)', fontSize: 10, fontWeight: 700, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 10 }}>Modern Explorer</p>
-            <h2 id="bk-paused-title" style={{ fontSize: 26, marginBottom: 12 }}>Bookings aren&apos;t open yet</h2>
-            <p style={{ fontFamily: 'var(--font-alt)', color: 'var(--text-muted)', fontSize: 15, lineHeight: 1.7, marginBottom: 28 }}>
-              Join the waitlist and we&apos;ll let you know the moment tour dates open.
-            </p>
-            <Link to="/membership" onClick={close} className="btn btn-primary" style={{ display: 'inline-block', fontSize: 14, padding: '13px 30px' }}>
-              Join the waitlist →
-            </Link>
-          </div>
+          {pausedView === 'private' ? (
+            <div style={{ padding: '64px 24px 32px', overflowY: 'auto', flex: 1 }}>
+              <TourRequestForm onBack={() => setPausedView('choose')} />
+            </div>
+          ) : (
+            <div style={{ margin: 'auto', padding: '0 28px', textAlign: 'center' }}>
+              <p style={{ fontFamily: 'var(--font-heading)', fontSize: 10, fontWeight: 700, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 10 }}>Modern Explorer</p>
+              <h2 id="bk-paused-title" style={{ fontSize: 26, marginBottom: 12 }}>Dates coming soon</h2>
+              <p style={{ fontFamily: 'var(--font-alt)', color: 'var(--text-muted)', fontSize: 15, lineHeight: 1.7, marginBottom: 28 }}>
+                Dates coming soon — join the list or request a private tour.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <button className="btn btn-primary" style={{ fontSize: 14, padding: '14px 30px', minHeight: 48, justifyContent: 'center' }}
+                  onClick={() => { trackEvent('booking_paused_choice', { choice: 'waitlist' }); close(); openWaitlist('me-waitlist'); }}>
+                  Join the list →
+                </button>
+                <button className="btn btn-ghost" style={{ fontSize: 14, padding: '14px 30px', minHeight: 48, justifyContent: 'center' }}
+                  onClick={() => { trackEvent('booking_paused_choice', { choice: 'private_tour' }); setPausedView('private'); }}>
+                  Request a private tour
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </>
     );

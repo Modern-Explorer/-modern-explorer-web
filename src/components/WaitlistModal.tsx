@@ -39,6 +39,7 @@ export default function WaitlistModal() {
   const [interest, setInterest] = useState('');
   const [message,  setMessage]  = useState('');
   const [pot,      setPot]      = useState('');
+  const [consent,  setConsent]  = useState(false);
   const [status,   setStatus]   = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errMsg,   setErrMsg]   = useState('');
 
@@ -47,7 +48,7 @@ export default function WaitlistModal() {
   // Reset form on open; apply any preset from context (e.g. /threshold page)
   useEffect(() => {
     if (isOpen) {
-      setName(''); setEmail(''); setPhone(''); setMessage(''); setPot('');
+      setName(''); setEmail(''); setPhone(''); setMessage(''); setPot(''); setConsent(false);
       setInterest(presetInterest || '');
       setStatus('idle'); setErrMsg('');
       setTimeout(() => emailRef.current?.focus(), 80);
@@ -70,6 +71,8 @@ export default function WaitlistModal() {
   }, [isOpen]);
 
   if (!isOpen) return null;
+  // 'me-waitlist' = the public tour-dates list shown while booking is paused.
+  const tours = source === 'me-waitlist';
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -85,6 +88,12 @@ export default function WaitlistModal() {
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       setErrMsg('Please enter a valid email address.');
+      setStatus('error');
+      return;
+    }
+
+    if (!consent) {
+      setErrMsg('Please tick the box so we can email you.');
       setStatus('error');
       return;
     }
@@ -106,7 +115,8 @@ export default function WaitlistModal() {
           name:     trimmedName,
           email:    trimmedEmail,
           phone:    phone.trim() || undefined,
-          interest: interest || undefined,
+          interest: tours ? 'general-tour' : (interest || undefined),
+          consent,
           message:  message.trim() || undefined,
           source,
           website:  pot,
@@ -164,10 +174,10 @@ export default function WaitlistModal() {
           <div style={{ padding: '28px 32px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div>
               <p style={{ fontFamily: 'var(--font-heading)', fontSize: 10, fontWeight: 700, letterSpacing: '0.18em', textTransform: 'uppercase', color: 'rgba(203,243,110,0.75)', marginBottom: 6 }}>
-                The Frontier
+                {tours ? 'Modern Explorer' : 'The Frontier'}
               </p>
               <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(20px, 4vw, 26px)', fontWeight: 600, color: '#f0f4ff', margin: 0 }}>
-                Join the Waitlist
+                {tours ? 'Get Tour Dates First' : 'Join the Waitlist'}
               </h2>
             </div>
             <button
@@ -181,7 +191,7 @@ export default function WaitlistModal() {
 
           {/* Note */}
           <p style={{ fontFamily: 'var(--font-alt)', fontSize: 13, color: 'rgba(240,244,255,0.55)', lineHeight: 1.6, padding: '10px 32px 0', margin: 0 }}>
-            Early access to The Frontier — first word on founding member pricing.
+            {tours ? "Dates for the Crestone Walking Tour aren't published yet. Leave your email and we'll tell you the moment they open." : 'Early access to The Frontier — first word on founding member pricing.'}
           </p>
 
           {status === 'success' ? (
@@ -263,7 +273,7 @@ export default function WaitlistModal() {
                 </div>
 
                 {/* Interest (optional) */}
-                <div>
+                {!tours && <div>
                   <label htmlFor={`${formId}-interest`} style={{ display: 'block', fontFamily: 'var(--font-heading)', fontSize: 10, fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(240,244,255,0.5)', marginBottom: 7 }}>
                     What are you most interested in? <span style={{ opacity: 0.45, fontWeight: 400 }}>(optional)</span>
                   </label>
@@ -284,7 +294,7 @@ export default function WaitlistModal() {
                     <option value="courses-training">Courses &amp; Training</option>
                     <option value="other">Other</option>
                   </select>
-                </div>
+                </div>}
 
                 {/* Message (optional) */}
                 <div>
@@ -303,6 +313,13 @@ export default function WaitlistModal() {
                   />
                 </div>
 
+                {/* Consent (required) — recorded with the lead in the Console */}
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', fontFamily: 'var(--font-alt)', fontSize: 13, lineHeight: 1.5, color: 'rgba(240,244,255,0.7)' }}>
+                  <input type="checkbox" checked={consent} onChange={e => { setConsent(e.target.checked); if (status === 'error') setStatus('idle'); }}
+                    style={{ width: 20, height: 20, marginTop: 1, flexShrink: 0, accentColor: '#cbf36e' }} />
+                  <span>I agree to receive emails from Modern Explorer about tour dates and updates. I can unsubscribe at any time.</span>
+                </label>
+
                 {/* Inline error */}
                 {status === 'error' && errMsg && (
                   <p role="alert" style={{ color: '#f87171', fontSize: 13, margin: 0, lineHeight: 1.5 }}>{errMsg}</p>
@@ -315,7 +332,7 @@ export default function WaitlistModal() {
                   className="btn btn-primary"
                   style={{ width: '100%', justifyContent: 'center', padding: '13px 20px', fontSize: 14, marginTop: 2, opacity: status === 'loading' ? 0.7 : 1 }}
                 >
-                  {status === 'loading' ? 'Sending…' : 'Join the Waiting List'}
+                  {status === 'loading' ? 'Sending…' : (tours ? 'Notify Me' : 'Join the Waiting List')}
                 </button>
               </div>
             </form>

@@ -469,7 +469,7 @@ export default function Home() {
                   <p style={{ fontFamily: 'var(--font-alt)', fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>Groups of 2–12 · 45–60 min · All ages</p>
                 </div>
                 <button onClick={openBooking} className="btn btn-primary" style={{ fontSize: 14, padding: '13px 30px' }}>
-                  Book This Tour →
+                  {BOOKING_PAUSED ? 'Join the list or request a private tour →' : 'Book This Tour →'}
                 </button>
               </div>
             </div>
