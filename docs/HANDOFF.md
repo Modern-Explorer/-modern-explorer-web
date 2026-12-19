@@ -73,7 +73,11 @@ Deliberately offline: `booking-api` is not in PM2; nginx returns 503 for `api.mo
 **To bring booking back:** (1) restore the nginx config + start `booking-api` (human-in-the-loop: live Stripe), (2) set `BOOKING_ENABLED=1` in `/root/deploy.sh`, (3) set `BOOKING_PAUSED = false` in `src/config/booking.ts`, deploy website.
 
 ## Paused state in the site
-`src/config/booking.ts` → `BOOKING_PAUSED` (single flag). When true the BookingDrawer shows "Bookings aren't open yet" + "Join the waitlist →" (`/membership`) and makes no availability/waiver calls. Before this, the drawer showed an empty calendar ("No available tour dates at this time.") with no explanation. The Home `#mesa-tours` card still says "Now Available / $35 / Book This Tour" (opens the paused drawer) — copy change left for you.
+`src/config/booking.ts` → `BOOKING_PAUSED` (single flag). When true the BookingDrawer shows "Bookings aren't open yet" + "Join the waitlist →" (`/membership`) and makes no availability/waiver calls. Before this, the drawer showed an empty calendar ("No available tour dates at this time.") with no explanation. Home `#mesa-tours` and /upcoming tour-card labels read **"Dates coming soon"** while the flag is on, and revert to "Now Available" automatically when `BOOKING_PAUSED = false`. Home keeps the $35 price and "Book This Tour" button.
 
 ## .gitignore
 The bare `data` line also hid `src/data/`. Now only `/server/data/` and `/data/` (+ `*.db*`) are ignored; `src/data/` is tracked normally.
+
+## Mobile header "Book Tour" pill (2026-12-19)
+`Navbar.tsx`: compact pill (`.nav-mobile-book`) between logo and hamburger, ≤767px only (CSS show/hide, no hydration mismatch). Calls `useBooking().open`, fires GA4 `book_tour_tap {location:'mobile_header'}` via `trackEvent`. 48px tall, ~94px wide; hamburger is now a 48px target. Desktop unchanged.
+Verified (headless Playwright, local and live): 17 routes × 360/412px — pill visible, 48px, no wrap/overlap, no horizontal scroll, no "Now Available" text; pill opens the paused drawer. Not tested on a real device.
