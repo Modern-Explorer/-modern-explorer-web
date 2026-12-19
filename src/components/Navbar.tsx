@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { useBooking } from '../context/BookingContext';
 import rawLinks from '../data/navLinks.json';
+import { trackEvent } from '../utils/track';
 
 type NavItem = { to: string; label: string } | { href: string; label: string };
 type RawLink = { href: string; label: string; external?: boolean };
@@ -32,7 +33,7 @@ export default function Navbar() {
       backdropFilter: scrolled ? 'blur(12px)' : 'none',
       transition: 'all 0.3s ease',
     }}>
-      <div className="container" style={{ display: 'flex', alignItems: 'center', height: 72, gap: 32 }}>
+      <div className="container nav-bar-inner" style={{ display: 'flex', alignItems: 'center', height: 72, gap: 32 }}>
         <Link to="/" style={{ flexShrink: 0 }}
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
           <picture>
@@ -126,6 +127,22 @@ export default function Navbar() {
           Book a Tour
         </button>
 
+        {/* Compact always-visible mobile CTA; same flow as the desktop button. Hidden ≥768px via CSS
+            (no JS breakpoint → no hydration mismatch). */}
+        <button
+          onClick={() => { trackEvent('book_tour_tap', { location: 'mobile_header' }); openBooking(); }}
+          className="nav-mobile-book"
+          style={{
+            display: 'none', flexShrink: 0, alignItems: 'center', justifyContent: 'center',
+            minHeight: 48, padding: '0 14px', whiteSpace: 'nowrap',
+            fontFamily: 'var(--font-heading)', fontSize: 12, fontWeight: 700,
+            letterSpacing: '0.08em', textTransform: 'uppercase',
+            color: 'var(--bg, #000)', background: 'var(--accent)', borderRadius: 999,
+          }}
+        >
+          Book Tour
+        </button>
+
         <button
           aria-label="Toggle menu"
           onClick={() => setOpen(o => !o)}
@@ -216,11 +233,14 @@ export default function Navbar() {
         @media (max-width: 767px) {
           .nav-links-desktop { display: none !important; }
           .nav-desktop-btn   { display: none !important; }
-          .nav-hamburger     { display: flex !important; margin-left: auto; }
+          .nav-mobile-book   { display: inline-flex !important; margin-left: auto; }
+          .nav-hamburger     { display: flex !important; min-width: 48px; min-height: 48px; align-items: center; justify-content: center; }
+          .nav-bar-inner     { gap: 10px !important; }
         }
         @media (min-width: 768px) {
           .nav-links-desktop { display: flex !important; }
           .nav-hamburger     { display: none !important; }
+          .nav-mobile-book   { display: none !important; }
         }
       `}</style>
     </nav>

@@ -4,6 +4,7 @@ import { useReveal } from '../hooks/useReveal';
 import SEO from '../components/SEO';
 import StructuredData, { TOURIST_TRIP_SCHEMA, ENERGY_FAIR_EVENT_SCHEMA, VORTEX_FESTIVAL_EVENT_SCHEMA } from '../components/StructuredData';
 import { useBooking } from '../context/BookingContext';
+import { BOOKING_PAUSED } from '../config/booking';
 import { useWaitlist } from '../context/WaitlistContext';
 const IMG = (folder: string, file: string) => `/assets/images/content/${folder}/${file}`;
 
@@ -140,7 +141,7 @@ export default function Upcoming() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 52 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#4ade80', display: 'inline-block', boxShadow: '0 0 0 3px rgba(74,222,128,0.2)' }} />
-              <span style={{ fontFamily: 'var(--font-heading)', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#4ade80' }}>Now Available</span>
+              <span style={{ fontFamily: 'var(--font-heading)', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#4ade80' }}>{BOOKING_PAUSED ? 'Dates coming soon' : 'Now Available'}</span>
             </div>
             <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
           </div>

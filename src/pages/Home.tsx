@@ -8,6 +8,7 @@ import { useReveal } from '../hooks/useReveal';
 import { OrbIcon, CompassIcon, LanternIcon, GhostEyeIcon } from '../components/Icons';
 import ParticleHero from '../components/ParticleHero';
 import { CIPHER_ENABLED } from '../config';
+import { BOOKING_PAUSED } from '../config/booking';
 import GhostGlyph from '../components/GhostGlyph';
 
 // When disabled: stubs render nothing and no cipher chunk is fetched.
@@ -403,7 +404,7 @@ export default function Home() {
           {/* Now Available label */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#4ade80', display: 'inline-block', boxShadow: '0 0 0 3px rgba(74,222,128,0.2)', animation: 'meLiveDot 2s ease-in-out infinite' }} />
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#4ade80' }}>Now Available</span>
+            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 11, fontWeight: 700, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#4ade80' }}>{BOOKING_PAUSED ? 'Dates coming soon' : 'Now Available'}</span>
             <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
           </div>
 
