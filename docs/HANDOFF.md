@@ -48,4 +48,4 @@ Mesa vs BookingDrawer (both 9999) was checked at 360px: **not a real overlap** �
 
 ## Verification done
 Playwright (headless, 360 & 412px, 15 routes incl. 404): bar visible, on top, ≥48px targets, no horizontal scroll, Mesa orb clear of bar, footer content clear of bar, More sheet opens/closes (button, Esc, overlay), `/threshold` absent. Not tested on a real device keyboard (logic is visualViewport-based).
-Lighthouse mobile (homepage, local headless, 3 runs, noisy ±3): before 90/86/84 (median 86); see deploy notes for after.
+Lighthouse mobile (homepage, local headless, 3 runs, noisy ±3): before 90/86/84 (median 86); after (live) 100/100/97 (median 100). Run-to-run noise is large, but there is no drop.
