@@ -9,7 +9,7 @@ A floating, pill-shaped bottom nav bar for mobile (≤767px). Desktop, the top `
 - `index.css` — `BottomNav` block at the end; Mesa mobile offsets (`.mesa-orb`/`.mesa-chat` ≤480px rule + a 481–767px block in `Mesa.tsx`).
 
 Items: Home `/` · Reports `/field-reports` · **Join** `/membership` (centre, accent) · Tours `/upcoming` · More (sheet).
-**Tours → `/upcoming`**: that page *is* the tours page (title "Upcoming Tours & Expeditions", `#mesa-tours` section), so no homepage anchor was needed.
+**Tours → `/upcoming`**: that page *is* the tours page (title "Upcoming Tours & Expeditions"; note `#mesa-tours` lives on the Home page, not on /upcoming), so no homepage anchor was needed.
 More sheet = `navLinks.json` (same source as hamburger) + `more.extra` (Field Lab `/lab`, YouTube), deduped by href, `more.exclude` removes `/threshold`.
 
 Behaviour: `aria-current` on active item, 48px+ targets, `:focus-visible` ring, reduced-motion respected, Esc / overlay / ✕ close the sheet (focus restored), sheet closes on route change, body scroll locked while open, bar slides away when the on-screen keyboard is open (`html.bn-kb-open`, visualViewport + focused text field), `env(safe-area-inset-bottom)` honoured, mobile footer gets extra bottom padding (`#root > footer`).
@@ -49,3 +49,31 @@ Mesa vs BookingDrawer (both 9999) was checked at 360px: **not a real overlap** �
 ## Verification done
 Playwright (headless, 360 & 412px, 15 routes incl. 404): bar visible, on top, ≥48px targets, no horizontal scroll, Mesa orb clear of bar, footer content clear of bar, More sheet opens/closes (button, Esc, overlay), `/threshold` absent. Not tested on a real device keyboard (logic is visualViewport-based).
 Lighthouse mobile (homepage, local headless, 3 runs, noisy ±3): before 90/86/84 (median 86); after (live) 100/100/97 (median 100). Run-to-run noise is large, but there is no drop.
+
+---
+
+# Deploy & booking-paused notes (2026-12-19)
+
+## Droplet deploy: `/root/deploy.sh [target...]`
+| target | what it does |
+|---|---|
+| `website` (default, no arg) | pull, install, **build into `dist.new`/`dist-ssr.new`, swap into place only if the build succeeded**, sync Field Lab nav, restart `marketing-api` |
+| `console` | runs `/var/www/vhe-console/deploy/deploy-droplet.sh`. **Only when named.** Not run since before the payments v1 work — check how far behind it is first (checkout was on `feat/round-d-tiles` @ `1d33efc`, 16 commits behind `origin/main`; deploy script `git reset --hard`s to main, runs migrations 180/181 at startup, syncs nginx vhosts, rebuilds the SPA). |
+| `booking` | Booking API + Booking Frontend, **guarded by `BOOKING_ENABLED=0`** at the top of the script → prints `booking paused, skipped`, exits 0. |
+
+- A failed website build exits 1 with `ERROR: website build FAILED — live site left untouched…`; `dist/` is never touched. Proven on the droplet with a deliberate type error: site stayed 200, `dist/index.html` hash unchanged, `marketing-api` not restarted.
+- Build output location is controlled by `DIST_DIR` / `SSR_DIR` (default `dist` / `dist-ssr`), read by `package.json` build, `scripts/prerender.mjs`, `scripts/generate-lab-nav.mjs`. Local `npm run build` is unchanged.
+- The swap is two `mv`s (live→`.old`, `.new`→live), a gap of milliseconds, not a single atomic rename.
+- Booking Frontend (guarded section) also builds into `dist.new` and swaps (`npm run build -- --outDir dist.new`, assumes the build script ends in `vite build`; **untested** because booking is paused).
+- The VHE Console's own script builds in place (vite empties `dist/` first), so a failed SPA build there leaves no bundle. Left alone.
+- Old script backed up at `/root/deploy.sh.bak.20261219_202204`. The old script's `pm2 restart booking-api` failed (no such process) and aborted every deploy after the website step; the booking section now does `pm2 start ecosystem.config.js` if the process isn't registered.
+
+## Booking is PAUSED (since ~2026-11-26)
+Deliberately offline: `booking-api` is not in PM2; nginx returns 503 for `api.modernexplorer.me` and `/api/availability` etc., `app.modernexplorer.me` redirects to `/booking/` (static `/var/www/booking-paused`).
+**To bring booking back:** (1) restore the nginx config + start `booking-api` (human-in-the-loop: live Stripe), (2) set `BOOKING_ENABLED=1` in `/root/deploy.sh`, (3) set `BOOKING_PAUSED = false` in `src/config/booking.ts`, deploy website.
+
+## Paused state in the site
+`src/config/booking.ts` → `BOOKING_PAUSED` (single flag). When true the BookingDrawer shows "Bookings aren't open yet" + "Join the waitlist →" (`/membership`) and makes no availability/waiver calls. Before this, the drawer showed an empty calendar ("No available tour dates at this time.") with no explanation. The Home `#mesa-tours` card still says "Now Available / $35 / Book This Tour" (opens the paused drawer) — copy change left for you.
+
+## .gitignore
+The bare `data` line also hid `src/data/`. Now only `/server/data/` and `/data/` (+ `*.db*`) are ignored; `src/data/` is tracked normally.
