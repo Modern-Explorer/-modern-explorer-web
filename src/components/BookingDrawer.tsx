@@ -2,7 +2,9 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { useBooking } from '../context/BookingContext';
+import { Link } from 'react-router-dom';
 import WaiverModal, { type WaiverDoc } from './WaiverModal';
+import { BOOKING_PAUSED } from '../config/booking';
 
 // ─── Stripe & API config ──────────────────────────────────────────────────────
 // loadStripe() deferred to first drawer open — avoids loading 750 KB of Stripe CDN
@@ -1243,7 +1245,7 @@ export default function BookingDrawer() {
   // ~750 KB from stripe.com; doing it at module-level was competing with LCP images.
   const [stripePromise, setStripePromise] = useState<ReturnType<typeof loadStripe> | null>(null);
   useEffect(() => {
-    if (isOpen && !stripePromise) {
+    if (!BOOKING_PAUSED && isOpen && !stripePromise) {
       setStripePromise(loadStripe(STRIPE_KEY));
     }
   }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1268,7 +1270,7 @@ export default function BookingDrawer() {
 
   // Fetch availability on open
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || BOOKING_PAUSED) return;
     const from = new Date().toISOString().split('T')[0];
     setSlotsLoading(true);
     fetch(`${API_URL}/availability?tenant=modern-explorer&tour=crestone-walking-tour&from=${from}`)
@@ -1284,7 +1286,7 @@ export default function BookingDrawer() {
   // Fetch the current waiver version on open — the customer flow renders and
   // records exactly this version (its id travels with the booking POST).
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || BOOKING_PAUSED) return;
     fetch(`${API_URL}/waiver/current?tenant=modern-explorer`)
       .then(r => { if (!r.ok) throw new Error('waiver load failed'); return r.json(); })
       .then((d: { waiver_version_id: string; effective_date: string; title: string; document: WaiverDoc }) => {
@@ -1355,6 +1357,32 @@ export default function BookingDrawer() {
   };
 
   const fc = footerConfig[step];
+
+  if (BOOKING_PAUSED) {
+    if (!isOpen) return null;
+    return (
+      <>
+        <div onClick={close} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 9998, backdropFilter: 'blur(2px)' }} />
+        <div role="dialog" aria-modal="true" aria-labelledby="bk-paused-title"
+          style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: '40%', minWidth: 380, maxWidth: 600, background: 'var(--bg)', zIndex: 9999, display: 'flex', flexDirection: 'column', boxShadow: '-8px 0 48px rgba(0,0,0,0.5)' }}
+          className="bk-paused-drawer">
+          <style>{`@media (max-width: 767px) { .bk-paused-drawer { width: 100% !important; min-width: 0 !important; } }`}</style>
+          <button onClick={close} aria-label="Close"
+            style={{ position: 'absolute', top: 14, right: 14, width: 40, height: 40, borderRadius: '50%', background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', fontSize: 18, cursor: 'pointer' }}>✕</button>
+          <div style={{ margin: 'auto', padding: '0 28px', textAlign: 'center' }}>
+            <p style={{ fontFamily: 'var(--font-heading)', fontSize: 10, fontWeight: 700, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--accent)', marginBottom: 10 }}>Modern Explorer</p>
+            <h2 id="bk-paused-title" style={{ fontSize: 26, marginBottom: 12 }}>Bookings aren&apos;t open yet</h2>
+            <p style={{ fontFamily: 'var(--font-alt)', color: 'var(--text-muted)', fontSize: 15, lineHeight: 1.7, marginBottom: 28 }}>
+              Join the waitlist and we&apos;ll let you know the moment tour dates open.
+            </p>
+            <Link to="/membership" onClick={close} className="btn btn-primary" style={{ display: 'inline-block', fontSize: 14, padding: '13px 30px' }}>
+              Join the waitlist →
+            </Link>
+          </div>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
