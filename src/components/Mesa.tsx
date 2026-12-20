@@ -306,10 +306,14 @@ export default function Mesa() {
           86%  { box-shadow:0 0 40px 14px rgba(203,243,110,.6), 0 0 80px 28px rgba(203,243,110,.3);  transform:scale(1.05); }
           100% { box-shadow:0 0 28px 8px rgba(203,243,110,.42), 0 0 56px 18px rgba(203,243,110,.15); transform:scale(1); }
         }
-                @keyframes mesaTabNote {
-          0%   { box-shadow:0 8px 28px rgba(0,0,0,.5), 0 0 0 0 rgba(203,243,110,.0); }
-          25%  { box-shadow:0 8px 28px rgba(0,0,0,.5), 0 0 0 6px rgba(203,243,110,.45); }
-          100% { box-shadow:0 8px 28px rgba(0,0,0,.5), 0 0 0 0 rgba(203,243,110,.0); }
+                @keyframes mesaTabPulse {
+          0%,100% { box-shadow:0 0 6px 1px rgba(203,243,110,.22); }
+          50%     { box-shadow:0 0 12px 3px rgba(203,243,110,.4); }
+        }
+        @keyframes mesaTabNote {
+          0%   { box-shadow:0 0 6px 1px rgba(203,243,110,.3); }
+          25%  { box-shadow:0 0 16px 5px rgba(203,243,110,.85); }
+          100% { box-shadow:0 0 6px 1px rgba(203,243,110,.3); }
         }
         @keyframes mesaTopoSpin {
           from { transform:rotate(0deg); }
@@ -385,24 +389,21 @@ export default function Mesa() {
            to the right of the (shortened) pill, same 64px height, so it never sits over page content.
            The bar's right inset (index.css) reserves the slot, so nothing shifts when Mesa mounts. */
         @media (max-width:767px) {
-          .mesa-orb { width:64px; height:64px; border-radius:50%; right:12px; padding:0; justify-content:center;
-            bottom:calc(12px + env(safe-area-inset-bottom, 0px));
-            background:var(--accent, #cbf36e); outline:none; color:#0b0f1c;
-            box-shadow:0 8px 28px rgba(0,0,0,.5);
+          /* Same orb artwork/gradient/outline as desktop (inherited from .mesa-orb), 64px, only moved. */
+          .mesa-orb { right:12px; bottom:calc(12px + env(safe-area-inset-bottom, 0px));
             transition:translate .2s ease, opacity .2s ease; translate:0 0;
             /* nearBottom fade is a desktop affordance; the docked button always stays put. */
             opacity:1 !important; pointer-events:auto !important; }
-          .mesa-orb .mesa-orb-svg { display:none; }
-          .mesa-orb .mesa-tab-icon { display:block !important; width:28px; height:28px; }
           .mesa-orb:hover { transform:none; }
           .mesa-orb:focus-visible { outline:2px solid var(--text, #fff); outline-offset:3px; }
-          .mesa-orb.orb-open { background:#0b0f1c; color:var(--accent, #cbf36e); outline:2px solid var(--accent, #cbf36e); outline-offset:-2px; }
+          .mesa-orb.orb-open { outline:2px solid var(--accent, #cbf36e); outline-offset:-2px; }
           /* Hide with the bar when the on-screen keyboard is open (same signal: html.bn-kb-open). */
           .bn-kb-open .mesa-orb { translate:0 160%; opacity:0 !important; pointer-events:none !important; }
           /* Small glows only (desktop keyframes throw 100px+ halos). */
-          .mesa-orb, .mesa-orb.orb-open { animation:none; }
+          .mesa-orb { animation:mesaTabPulse 3.4s ease-in-out infinite; }
+          .mesa-orb.orb-open { animation:mesaTabPulse 1.9s ease-in-out infinite; }
           .mesa-orb.orb-pulse { animation:mesaTabNote .65s ease-out 5; }
-          @media (prefers-reduced-motion: reduce) { .mesa-orb, .mesa-orb.orb-pulse { animation:none; transition:none; } }
+          @media (prefers-reduced-motion: reduce) { .mesa-orb, .mesa-orb.orb-open, .mesa-orb.orb-pulse { animation:none; transition:none; box-shadow:0 0 8px 2px rgba(203,243,110,.25); } }
           /* Chat and hints sit just above the button/bar row. */
           .mesa-chat { bottom:calc(var(--bn-offset, 0px) + 8px); right:12px;
             width:calc(100vw - 24px); height:min(530px, calc(100dvh - var(--bn-offset, 0px) - 8px - 24px - 72px)); }
@@ -610,11 +611,7 @@ export default function Mesa() {
         aria-expanded={open}
         style={{ opacity: nearBottom ? 0 : undefined, pointerEvents: nearBottom ? 'none' : undefined, transition: 'opacity 0.4s ease' }}
       >
-        <svg className="mesa-tab-icon" viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'none' }} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z" />
-          <circle cx="9" cy="12" r=".6" fill="currentColor" /><circle cx="12.5" cy="12" r=".6" fill="currentColor" /><circle cx="16" cy="12" r=".6" fill="currentColor" />
-        </svg>
-        <svg className="mesa-orb-svg" viewBox="0 0 80 80" width="44" height="44">
+        <svg viewBox="0 0 80 80" width="44" height="44">
           <defs>
             <radialGradient id="msGrad" cx="37%" cy="34%" r="62%">
               <stop offset="0%"   stopColor="rgba(22,64,26,.92)" />
