@@ -306,14 +306,10 @@ export default function Mesa() {
           86%  { box-shadow:0 0 40px 14px rgba(203,243,110,.6), 0 0 80px 28px rgba(203,243,110,.3);  transform:scale(1.05); }
           100% { box-shadow:0 0 28px 8px rgba(203,243,110,.42), 0 0 56px 18px rgba(203,243,110,.15); transform:scale(1); }
         }
-        @keyframes mesaTabPulse {
-          0%,100% { box-shadow:0 0 6px 1px rgba(203,243,110,.22); }
-          50%     { box-shadow:0 0 12px 3px rgba(203,243,110,.4); }
-        }
-        @keyframes mesaTabNote {
-          0%   { box-shadow:0 0 6px 1px rgba(203,243,110,.3); }
-          25%  { box-shadow:0 0 16px 5px rgba(203,243,110,.85); }
-          100% { box-shadow:0 0 6px 1px rgba(203,243,110,.3); }
+                @keyframes mesaTabNote {
+          0%   { box-shadow:0 8px 28px rgba(0,0,0,.5), 0 0 0 0 rgba(203,243,110,.0); }
+          25%  { box-shadow:0 8px 28px rgba(0,0,0,.5), 0 0 0 6px rgba(203,243,110,.45); }
+          100% { box-shadow:0 8px 28px rgba(0,0,0,.5), 0 0 0 0 rgba(203,243,110,.0); }
         }
         @keyframes mesaTopoSpin {
           from { transform:rotate(0deg); }
@@ -385,31 +381,36 @@ export default function Mesa() {
         .mesa-hints-toggle { display:block; font-size:10px; letter-spacing:.08em; min-height:32px; margin-bottom:2px; text-decoration:underline; text-underline-offset:3px; }
         .mesa-input::placeholder { color:rgba(100,160,80,.38); }
         .mesa-input:focus { outline:none; }
-        /* Mobile: clear the BottomNav (--bn-offset = bar + inset + safe area). */
+        /* Phone: no floating orb. Mesa is a round accent-green button docked in the BottomNav row,
+           to the right of the (shortened) pill, same 64px height, so it never sits over page content.
+           The bar's right inset (index.css) reserves the slot, so nothing shifts when Mesa mounts. */
         @media (max-width:767px) {
-          /* Phone: the orb becomes a small tab docked on the right edge, ~40% off-screen, above the
-             BottomNav. Only 16px stays visible = exactly the page gutter (.container padding), so the
-             tab sits in the margin and never reaches text or buttons; an invisible ::after widens the
-             tap area by 12px leftwards. Tapping slides it out (translate, so it composes with the
-             transform-based pulse keyframes) and opens the chat as before. */
-          .mesa-orb { width:44px; height:56px; border-radius:14px 0 0 14px; right:-28px; justify-content:flex-start; padding-left:3px;
-            bottom:calc(var(--bn-offset, 0px) + 16px); translate:0 0; transition:translate .22s ease, outline-color .18s ease; }
-          .mesa-orb svg { width:22px; height:22px; }
-          .mesa-orb::after { content:''; position:absolute; top:-6px; bottom:-6px; left:-12px; right:28px; }
-          /* Small glows only — the desktop keyframes throw 100px+ halos that would tint card text. */
-          .mesa-orb { animation:mesaTabPulse 3.4s ease-in-out infinite; }
-          .mesa-orb.orb-open { animation:mesaTabPulse 1.9s ease-in-out infinite; }
-          .mesa-orb.orb-pulse { animation:mesaTabNote .65s ease-out 5; }
-          @media (prefers-reduced-motion: reduce) { .mesa-orb, .mesa-orb.orb-open, .mesa-orb.orb-pulse { animation:none; } }
+          .mesa-orb { width:64px; height:64px; border-radius:50%; right:12px; padding:0; justify-content:center;
+            bottom:calc(12px + env(safe-area-inset-bottom, 0px));
+            background:var(--accent, #cbf36e); outline:none; color:#0b0f1c;
+            box-shadow:0 8px 28px rgba(0,0,0,.5);
+            transition:translate .2s ease, opacity .2s ease; translate:0 0;
+            /* nearBottom fade is a desktop affordance; the docked button always stays put. */
+            opacity:1 !important; pointer-events:auto !important; }
+          .mesa-orb .mesa-orb-svg { display:none; }
+          .mesa-orb .mesa-tab-icon { display:block !important; width:28px; height:28px; }
           .mesa-orb:hover { transform:none; }
-          .mesa-orb.orb-open { translate:-28px 0; }
-          .mesa-orb:focus-visible { translate:-28px 0; outline:2px solid #cbf36e; outline-offset:2px; }
-          .mesa-chat { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px); right:16px;
-            width:calc(100vw - 32px); height:min(530px, calc(100dvh - var(--bn-offset, 0px) - 64px - 12px - 12px - 24px - 72px)); }
+          .mesa-orb:focus-visible { outline:2px solid var(--text, #fff); outline-offset:3px; }
+          .mesa-orb.orb-open { background:#0b0f1c; color:var(--accent, #cbf36e); outline:2px solid var(--accent, #cbf36e); outline-offset:-2px; }
+          /* Hide with the bar when the on-screen keyboard is open (same signal: html.bn-kb-open). */
+          .bn-kb-open .mesa-orb { translate:0 160%; opacity:0 !important; pointer-events:none !important; }
+          /* Small glows only (desktop keyframes throw 100px+ halos). */
+          .mesa-orb, .mesa-orb.orb-open { animation:none; }
+          .mesa-orb.orb-pulse { animation:mesaTabNote .65s ease-out 5; }
+          @media (prefers-reduced-motion: reduce) { .mesa-orb, .mesa-orb.orb-pulse { animation:none; transition:none; } }
+          /* Chat and hints sit just above the button/bar row. */
+          .mesa-chat { bottom:calc(var(--bn-offset, 0px) + 8px); right:12px;
+            width:calc(100vw - 24px); height:min(530px, calc(100dvh - var(--bn-offset, 0px) - 8px - 24px - 72px)); }
           .mesa-note-btn { min-height:48px; }
           .mesa-note-x { min-width:48px; margin:-14px -16px -14px 0; font-size:20px; }
           .mesa-note-off, .mesa-hints-toggle { min-height:48px; display:flex; align-items:center; }
-          .mesa-field-note-box { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px) !important; right:16px !important; max-width:calc(100vw - 32px) !important; }
+          .mesa-field-note-box { bottom:calc(var(--bn-offset, 0px) + 8px) !important; right:12px !important; max-width:calc(100vw - 24px) !important; }
+          .bn-kb-open .mesa-field-note-box { visibility:hidden !important; }
         }
       `}</style>
 
@@ -609,7 +610,11 @@ export default function Mesa() {
         aria-expanded={open}
         style={{ opacity: nearBottom ? 0 : undefined, pointerEvents: nearBottom ? 'none' : undefined, transition: 'opacity 0.4s ease' }}
       >
-        <svg viewBox="0 0 80 80" width="44" height="44">
+        <svg className="mesa-tab-icon" viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'none' }} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z" />
+          <circle cx="9" cy="12" r=".6" fill="currentColor" /><circle cx="12.5" cy="12" r=".6" fill="currentColor" /><circle cx="16" cy="12" r=".6" fill="currentColor" />
+        </svg>
+        <svg className="mesa-orb-svg" viewBox="0 0 80 80" width="44" height="44">
           <defs>
             <radialGradient id="msGrad" cx="37%" cy="34%" r="62%">
               <stop offset="0%"   stopColor="rgba(22,64,26,.92)" />

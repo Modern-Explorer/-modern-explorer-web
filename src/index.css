@@ -354,8 +354,8 @@ h1, h2, h3, h4, h5 {
     width: calc(100vw - 24px) !important;
     right: 12px !important;
     left: 12px !important;
-    /* Lifted to clear the BottomNav (--bn-offset) + orb (64px) + 12px gaps. */
-    bottom: calc(var(--bn-offset, 0px) + 88px) !important;
+    /* Sits just above the BottomNav row (Mesa button is docked in it). */
+    bottom: calc(var(--bn-offset, 0px) + 8px) !important;
   }
   /* .mesa-orb position on phones (edge tab) lives in Mesa.tsx. */
 }
@@ -1182,7 +1182,8 @@ h1, h2, h3, h4, h5 {
 @media (max-width: 767px) {
   .bn-bar {
     display: flex; position: fixed; z-index: 8000;
-    left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    /* right inset reserves the 64px Mesa button + 8px gap (button lives in Mesa.tsx, same row). */
+    left: 12px; right: calc(12px + 64px + 8px); bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     height: var(--bn-h); padding: 6px; gap: 2px; align-items: stretch;
     background: rgba(8, 12, 23, 0.82);
     -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
