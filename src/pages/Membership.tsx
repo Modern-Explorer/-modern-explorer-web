@@ -1,6 +1,10 @@
 import SEO from '../components/SEO';
 import { useWaitlist } from '../context/WaitlistContext';
 import GhostGlyph from '../components/GhostGlyph';
+import photoConfig from '../data/membershipPhotos.json';
+
+interface Photo { src: string; width: number; height: number; alt: string; position?: string }
+const PHOTOS = photoConfig as unknown as Record<string, Photo>;
 
 // ─── Feature card data ────────────────────────────────────────────────────────
 
@@ -162,20 +166,20 @@ export default function Membership() {
                 <span style={{ fontFamily: 'var(--font-heading)', fontSize: 22, color: 'var(--accent)', opacity: 0.85 }}>{f.icon}</span>
                 <h3 style={{ fontSize: '1.05rem', color: 'var(--text)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{f.title}</h3>
                 <p style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.65, flexGrow: 1 }}>{f.desc}</p>
-                {/* Screenshot slot — replace this div with an <img> when ready */}
-                <div
-                  data-screenshot-slot={f.slot}
-                  style={{
-                    height: 120, borderRadius: 3,
-                    border: '1px dashed rgba(255,255,255,0.10)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    marginTop: 6,
-                  }}
-                >
-                  <span style={{ fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--text-dim)', fontFamily: 'var(--font-heading)' }}>
-                    Screenshot coming
-                  </span>
-                </div>
+                {/* Mood photo (not a product screenshot). Fixed aspect-ratio box → no layout shift. */}
+                {PHOTOS[f.slot] && (
+                  <div style={{ aspectRatio: '16 / 9', borderRadius: 3, overflow: 'hidden', marginTop: 6, background: '#070b14' }}>
+                    <img
+                      src={PHOTOS[f.slot].src}
+                      alt={PHOTOS[f.slot].alt}
+                      width={PHOTOS[f.slot].width}
+                      height={PHOTOS[f.slot].height}
+                      loading="lazy"
+                      decoding="async"
+                      style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', objectPosition: PHOTOS[f.slot].position }}
+                    />
+                  </div>
+                )}
               </div>
             ))}
           </div>

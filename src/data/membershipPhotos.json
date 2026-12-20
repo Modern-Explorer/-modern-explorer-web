@@ -1,0 +1,27 @@
+{
+  "_help": "Mood photos for /membership feature cards, keyed by FEATURES[].slot. Swap in your own: drop a WebP in public/membership/, then change src/width/height/alt here. Keep all images the same aspect ratio (16:9 = 800x450) so the layout never shifts. 'position' is the CSS object-position used if a photo is cropped.",
+  "courses-preview": {
+    "src": "/membership/classroom.webp", "width": 800, "height": 450, "position": "50% 50%",
+    "alt": "A large observatory telescope dish on a hillside under the Milky Way at dusk"
+  },
+  "community-preview": {
+    "src": "/membership/community.webp", "width": 800, "height": 450, "position": "50% 50%",
+    "alt": "Silhouettes of a small group gathered on a dark ridge beneath a rising full moon"
+  },
+  "expeditions-preview": {
+    "src": "/membership/expeditions.webp", "width": 800, "height": 450, "position": "50% 50%",
+    "alt": "Boulders and a Joshua tree silhouetted against the Milky Way in the desert night"
+  },
+  "ranks-preview": {
+    "src": "/membership/ranks.webp", "width": 800, "height": 450, "position": "50% 50%",
+    "alt": "A lone figure with a headlamp standing on a ridge under the Milky Way"
+  },
+  "library-preview": {
+    "src": "/membership/library.webp", "width": 800, "height": 450, "position": "50% 50%",
+    "alt": "Rows of old leather-bound books on dark wooden shelves in a dim library aisle"
+  },
+  "email-preview": {
+    "src": "/membership/signal.webp", "width": 800, "height": 450, "position": "50% 50%",
+    "alt": "A transmission tower and star trails across a dark night sky"
+  }
+}
