@@ -109,7 +109,16 @@ Photos were fetched via Unsplash's `/photos/<id>/download` endpoint (search page
 Headless Playwright 1280/412/360 (local build): 6 photos decode, lazy, 800×450 attrs, no shift attributed to photos, no h-scroll; ✕ dismisses without turning off; off survives reload; chat toggle turns on; on survives reload; targets ≥48px on phone; note clear of bottom nav. Live: HTML references all 6 images (200 image/webp), no "Screenshot coming", `mesa_hints_off` in live `Mesa-*.js` chunk. Droplet at `3abc0e2`.
 Lighthouse mobile /membership (live, 3 runs, headless Chrome): before 89/90/90, after 90/90/91. CLS ≈0.09–0.18 both before and after.
 
-## Known /membership issues (not fixed; see summary for screenshots)
-1. Site footer is wider than the viewport at 360px (columns ~595px wide) → text/links clipped ("Twitter/X", "Reserve your spot…"); footer is ~1500px tall on mobile.
-2. Footer shifts layout on load at 1280px (CLS 0.09, source `FOOTER`) — the page's existing CLS.
-3. Footer "Reserve a spot" CTA while booking is paused.
+## Known /membership issues — ALL FIXED 2026-12-20 (see below)
+
+# Mobile polish slice (2026-12-20, commit 5965b3b)
+
+- **Footer** (`Footer.tsx`): inline styles moved to `.ft-*` classes (desktop values copied exactly; desktop footer still 596px). Phone (<768px): socials wrap in a 3-col grid, 8 links in one 2-col grid (Home/Field Reports/Upcoming Tours dropped — bottom nav has them; headings visually hidden), logo/blurb hidden, all targets >=44px, copyright `--text-muted`, coordinates `#7383a0`. 1,502px -> 604px at 360/412, no overflow (cause was the non-wrapping social row). CTA reads `BOOKING_PAUSED`: "Dates coming soon — join the list" + "Join the List", same `openBooking` drawer as the tour cards; reverts to "Book Now / Reserve a Spot" when the flag is false.
+- **CLS**: the Suspense fallback was `100vh - 72px`, so the footer sat in the first viewport until a lazy route rendered, then jumped (CLS 0.09 on every lazy route at 1280). Fallback is now `100vh` (App.tsx + entry-server.tsx). 1280 CLS 0.09 -> <=0.02 (/membership 0.005).
+- **/membership**: <768px cards = scroll-snap row (`.mb-cards`), next card peeks 24px, 6 dots (44px targets), ArrowLeft/Right on the focused row, dot buttons, carousel ARIA, no smooth scroll under reduced motion. >=768 grid unchanged. Hero `min-height:100svh` (100vh fallback), tighter padding, "Member Login" in flow with spacing.
+- **Mesa**: <768px orb = right-edge tab, 16px visible (= page gutter, so it never overlaps text/buttons), 28px slides out on tap/open/focus, small glows only. Hints, "Turn off hints", toggle untouched. Desktop orb unchanged. Positioning lives only in `Mesa.tsx` (removed the old `.mesa-orb` override from `index.css`).
+- **Extra fix**: `.grid-2/3/4 > *{min-width:0}` on phone — /upcoming text was clipped at the right edge (column stretched to 407px inside overflow:hidden).
+
+## Verified (live, headless Playwright)
+16 routes x 360/412: no h-scroll, footer 604px, no "Reserve" text, footer targets >=44px, bottom nav + 48px "Book Tour" pill intact, tab docked and clear of the bar, tab covers no text/controls at any scroll position, tab tap opens/closes chat (/ and /membership), cards snap (programmatic + real touch swipe), dots/keys work. 1280 x 16 routes: no h-scroll. Lighthouse mobile (3 runs, noisy): / before 59/78/95, after 75/99/99; /membership before 98/100/86, after 100/100/100; mobile CLS ~0 both (the shift only appeared at 1280).
+Not tested on a real device.
