@@ -95,3 +95,21 @@ Console mapping (no Console change, no Console deploy): waitlist → `type:'expe
 **nginx:** added `private-tour` to the marketing-API regex in `/etc/nginx/sites-enabled/modernexplorer` (backup in `/root/nginx-backups/modernexplorer.pre-private-tour.*`). Any new marketing `/api/<x>` route needs the same.
 Side effect to know: the Console auto-creates a `customers` row (stage lead/waitlist) per lead.
 E2E (live, 2026-12-19): both endpoints → 200, both rows landed in the Console with correct source/meta/consent, no mail errors (used `delivered+…@resend.dev` addresses so no real inbox was mailed; the owner notification did go to the real hello@/waitlist@ inboxes). Test leads, their 2 auto-created customers and the local JSON entries were deleted. Missing consent → 400 verified. Playwright 360/412 (routes intercepted): CTA wording, drawer, both forms, consent gate, payloads.
+
+# /membership photos + Mesa hint opt-out (2026-12-20)
+
+## Membership photos
+The six feature cards on `/membership` show self-hosted mood photos (Unsplash, 800×450 WebP in `public/membership/`) instead of "Screenshot coming". Driven by `src/data/membershipPhotos.json`, keyed by `FEATURES[].slot` in `src/pages/Membership.tsx`. To swap in your own: drop a 16:9 WebP in `public/membership/`, edit that slot's `src/width/height/alt/position`. Sources: `docs/membership-photo-credits.md`. Image box is `aspect-ratio:16/9` so nothing shifts; `loading=lazy`, `decoding=async`. Not captioned as screenshots.
+Photos were fetched via Unsplash's `/photos/<id>/download` endpoint (search pages are behind an Anubis bot wall; not bypassed).
+
+## Mesa hints opt-out
+`Mesa.tsx`: the field-note pop-ups ("hints") now have ✕ (dismiss this one) and "Turn off hints". Off persists in `localStorage['mesa_hints_off']='1'` (try/catch; falls back to this page view only). Off stops `showFieldNote` (scroll notes + `mesa:field-report` events, orb pulse included); orb and chat unaffected. Chat footer has the on/off toggle. 48px targets ≤767px. GA4 via `trackEvent`: `mesa_hints_off` / `mesa_hints_on` `{location:'popup'|'chat'}`. State is read after mount so SSR markup is unchanged.
+
+## Verified
+Headless Playwright 1280/412/360 (local build): 6 photos decode, lazy, 800×450 attrs, no shift attributed to photos, no h-scroll; ✕ dismisses without turning off; off survives reload; chat toggle turns on; on survives reload; targets ≥48px on phone; note clear of bottom nav. Live: HTML references all 6 images (200 image/webp), no "Screenshot coming", `mesa_hints_off` in live `Mesa-*.js` chunk. Droplet at `3abc0e2`.
+Lighthouse mobile /membership (live, 3 runs, headless Chrome): before 89/90/90, after 90/90/91. CLS ≈0.09–0.18 both before and after.
+
+## Known /membership issues (not fixed; see summary for screenshots)
+1. Site footer is wider than the viewport at 360px (columns ~595px wide) → text/links clipped ("Twitter/X", "Reserve your spot…"); footer is ~1500px tall on mobile.
+2. Footer shifts layout on load at 1280px (CLS 0.09, source `FOOTER`) — the page's existing CLS.
+3. Footer "Reserve a spot" CTA while booking is paused.
