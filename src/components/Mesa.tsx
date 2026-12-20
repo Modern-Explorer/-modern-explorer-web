@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
+import { trackEvent } from '../utils/track';
 
 interface Message { role: 'user' | 'assistant'; content: string; }
 
@@ -63,6 +64,18 @@ You are in the San Luis Valley signal zone. I have access to all documented fiel
 
 What are you investigating, Explorer?`;
 
+// Hints (the field-note pop-ups) are on by default; the visitor's opt-out is per device.
+const HINTS_OFF_KEY = 'mesa_hints_off';
+function readHintsOff(): boolean {
+  try { return window.localStorage.getItem(HINTS_OFF_KEY) === '1'; } catch { return false; }
+}
+function writeHintsOff(off: boolean) {
+  try {
+    if (off) window.localStorage.setItem(HINTS_OFF_KEY, '1');
+    else window.localStorage.removeItem(HINTS_OFF_KEY);
+  } catch { /* storage blocked (private mode etc.) — setting lasts for this page view only */ }
+}
+
 export default function Mesa() {
   const location = useLocation();
   const [open, setOpen]           = useState(false);
@@ -75,6 +88,9 @@ export default function Mesa() {
   const [listening,       setListening]       = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [interim,         setInterim]         = useState('');
+  // Read after mount (not in the initializer) so SSR/hydration markup is identical.
+  const [hintsOff, setHintsOff] = useState(false);
+  const hintsOffRef = useRef(false);
 
   const seenRef        = useRef<Set<string>>(new Set());
   const noteTimerRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -102,7 +118,28 @@ export default function Mesa() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    const off = readHintsOff();
+    hintsOffRef.current = off;
+    setHintsOff(off);
+  }, []);
+
+  const dismissFieldNote = useCallback(() => {
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+    setFieldNote(null);
+    setOrbPulsing(false);
+  }, []);
+
+  const setHints = useCallback((off: boolean, where: 'popup' | 'chat') => {
+    hintsOffRef.current = off;
+    setHintsOff(off);
+    writeHintsOff(off);
+    if (off) dismissFieldNote();
+    trackEvent(off ? 'mesa_hints_off' : 'mesa_hints_on', { location: where });
+  }, [dismissFieldNote]);
+
   const showFieldNote = useCallback((note: string) => {
+    if (hintsOffRef.current) return;
     setFieldNote(note);
     setOrbPulsing(true);
     if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
@@ -326,6 +363,16 @@ export default function Mesa() {
         .mesa-msgs::-webkit-scrollbar { width:3px; }
         .mesa-msgs::-webkit-scrollbar-track { background:transparent; }
         .mesa-msgs::-webkit-scrollbar-thumb { background:rgba(203,243,110,.14); border-radius:2px; }
+        .mesa-note-btn {
+          background:none; border:none; cursor:pointer; padding:0;
+          font-family:'Courier New',monospace; color:rgba(203,243,110,.6);
+          transition:color .15s;
+        }
+        .mesa-note-btn:hover { color:rgba(203,243,110,.95); }
+        .mesa-note-btn:focus-visible { outline:2px solid rgba(203,243,110,.8); outline-offset:2px; }
+        .mesa-note-x { font-size:16px; line-height:1; min-width:32px; min-height:32px; margin:-8px -10px -8px 0; }
+        .mesa-note-off { display:block; margin-top:8px; font-size:10px; letter-spacing:.1em; text-transform:uppercase; text-decoration:underline; text-underline-offset:3px; min-height:32px; }
+        .mesa-hints-toggle { display:block; font-size:10px; letter-spacing:.08em; min-height:32px; margin-bottom:2px; text-decoration:underline; text-underline-offset:3px; }
         .mesa-input::placeholder { color:rgba(100,160,80,.38); }
         .mesa-input:focus { outline:none; }
         /* Mobile: clear the BottomNav (--bn-offset = bar + inset + safe area). */
@@ -333,6 +380,9 @@ export default function Mesa() {
           .mesa-orb { bottom:calc(var(--bn-offset, 0px) + 12px); right:16px; }
           .mesa-chat { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px); right:16px;
             width:calc(100vw - 32px); height:min(530px, calc(100dvh - var(--bn-offset, 0px) - 64px - 12px - 12px - 24px - 72px)); }
+          .mesa-note-btn { min-height:48px; }
+          .mesa-note-x { min-width:48px; margin:-14px -16px -14px 0; font-size:20px; }
+          .mesa-note-off, .mesa-hints-toggle { min-height:48px; display:flex; align-items:center; }
           .mesa-field-note-box { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px) !important; right:16px !important; max-width:calc(100vw - 32px) !important; }
         }
       `}</style>
@@ -352,12 +402,16 @@ export default function Mesa() {
           pointerEvents: nearBottom ? 'none' : undefined,
           transition: 'opacity 0.4s ease',
         }}>
-          <p style={{ fontFamily:"'Courier New',monospace", fontSize:10, color:'rgba(203,243,110,.38)', letterSpacing:'.14em', margin:'0 0 6px' }}>
-            MESA // FIELD NOTE
-          </p>
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, margin:'0 0 6px' }}>
+            <p style={{ fontFamily:"'Courier New',monospace", fontSize:10, color:'rgba(203,243,110,.38)', letterSpacing:'.14em', margin:0 }}>
+              MESA // FIELD NOTE
+            </p>
+            <button type="button" className="mesa-note-btn mesa-note-x" onClick={dismissFieldNote} aria-label="Dismiss this hint">✕</button>
+          </div>
           <p style={{ fontFamily:"'Courier New',monospace", fontSize:12, color:'rgba(203,243,110,.88)', lineHeight:1.65, margin:0 }}>
             {fieldNote}
           </p>
+          <button type="button" className="mesa-note-btn mesa-note-off" onClick={() => setHints(true, 'popup')}>Turn off hints</button>
         </div>
       )}
 
@@ -510,6 +564,9 @@ export default function Mesa() {
 
           {/* Footer */}
           <div style={{ padding:'5px 14px 8px', background:'#010803', flexShrink:0 }}>
+            <button type="button" className="mesa-note-btn mesa-hints-toggle" onClick={() => setHints(!hintsOff, 'chat')} aria-pressed={!hintsOff}>
+              {hintsOff ? 'Hints are off — turn on' : 'Hints on — turn off'}
+            </button>
             <p style={{ fontFamily:"'Courier New',monospace", fontSize:9, color:'rgba(90,140,70,.3)', letterSpacing:'.06em', margin:0 }}>
               MODERN EXPLORER SITUATIONAL AI · CRESTONE, CO · 37°59′N 105°41′W
             </p>
