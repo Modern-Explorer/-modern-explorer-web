@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import SEO from '../components/SEO';
 import { useWaitlist } from '../context/WaitlistContext';
 import GhostGlyph from '../components/GhostGlyph';
@@ -58,8 +59,73 @@ const TIERS = [
 
 export default function Membership() {
   const { open: openWaitlist } = useWaitlist();
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+
+  // Track which card is snapped in view (drives the dots). Only meaningful under 768px,
+  // where .mb-cards is a scroll-snap row; on desktop it is a grid and this stays at 0.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const onScroll = () => {
+      const card = row.firstElementChild as HTMLElement | null;
+      if (!card || row.scrollWidth <= row.clientWidth + 1) { setActive(0); return; }
+      const step = card.offsetWidth + 12; // card width + row gap (see .mb-cards)
+      setActive(Math.max(0, Math.min(FEATURES.length - 1, Math.round(row.scrollLeft / step))));
+    };
+    row.addEventListener('scroll', onScroll, { passive: true });
+    return () => row.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const goTo = (i: number) => {
+    const row = rowRef.current;
+    const card = row?.children[i] as HTMLElement | undefined;
+    if (!row || !card) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollTo({ left: card.offsetLeft - row.offsetLeft - 16, behavior: reduce ? 'auto' : 'smooth' });
+  };
+
+  const onRowKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    goTo(Math.max(0, Math.min(FEATURES.length - 1, active + (e.key === 'ArrowRight' ? 1 : -1))));
+  };
+
   return (
     <>
+      <style>{`
+        .mb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+        .mb-dots { display: none; }
+        .mb-login { position: absolute; top: 90px; right: 24px; display: flex; align-items: center; gap: 10px; }
+        @media (max-width: 767px) {
+          .mb-hero { min-height: 100svh !important; padding: 96px 20px 40px !important; }
+          /* Login note leaves the absolute corner and sits in flow, centred, with real spacing
+             under the fixed header. */
+          .mb-login { position: static; margin: 0 0 28px; justify-content: center; }
+          .mb-hero-cta { margin-top: 8px !important; }
+          .mb-cards { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
+            scroll-padding-left: 16px; padding: 4px 16px 8px; margin: 0 -16px;
+            scrollbar-width: none; overscroll-behavior-x: contain; }
+          .mb-cards::-webkit-scrollbar { display: none; }
+          /* One card nearly full width; the next peeks ~24px from the right edge (its accent border
+             + padding only, so the Mesa edge tab never sits over card text). */
+          .mb-card { flex: 0 0 calc(100% - 20px); scroll-snap-align: start; scroll-snap-stop: always; }
+          .mb-cards:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+          .mb-dots { display: flex; justify-content: center; margin-top: 4px; }
+          /* 44px tap target around an 8px visual dot. */
+          .mb-dot { position: relative; width: 28px; height: 44px; background: none; border: 0; padding: 0; cursor: pointer; }
+          .mb-dot::before { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+            margin: -4px 0 0 -4px; border-radius: 50%; background: var(--text-dim); transition: background .2s, transform .2s; }
+          .mb-dot[aria-current="true"]::before { background: var(--accent); transform: scale(1.35); }
+          .mb-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 8px; }
+          #inside.section { padding-top: 40px !important; }
+          #inside .container > div:first-child { margin-bottom: 28px !important; }
+        }
+        @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+          .mb-dot::before { transition: none; }
+        }
+      `}</style>
       <SEO
         title="The Frontier — Modern Explorer Membership"
         description="Join The Frontier: the Modern Explorer membership community. Courses, field training, expeditions, ranks, and a library built for people who take the hunt seriously. Waitlist open now."
@@ -68,7 +134,9 @@ export default function Membership() {
       />
 
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      <section style={{
+      <section className="mb-hero" style={{
+        // 100vh is the fallback; .mb-hero sets 100svh (small viewport, stable while the
+        // mobile URL bar collapses).
         minHeight: '100vh', display: 'flex', flexDirection: 'column',
         justifyContent: 'center', alignItems: 'center',
         padding: '120px 24px 80px',
@@ -76,7 +144,7 @@ export default function Membership() {
         position: 'relative', textAlign: 'center',
       }}>
         {/* Ghost login note — top-right ish, rendered below the nav */}
-        <div style={{ position: 'absolute', top: 90, right: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div className="mb-login">
           <span style={{ fontSize: 12, color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>Already a member?</span>
           <button
             disabled
@@ -111,7 +179,7 @@ export default function Membership() {
           A community of modern explorers — training, expeditions, and the hunt for what's out there.
         </p>
 
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center', marginTop: 16 }}>
+        <div className="mb-hero-cta" style={{ display: 'flex', gap: 14, flexWrap: 'wrap', justifyContent: 'center', marginTop: 16 }}>
           <button
             onClick={() => openWaitlist('Membership — Hero section')}
             className="btn btn-primary"
@@ -146,14 +214,22 @@ export default function Membership() {
             <h2 style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)', color: 'var(--text)' }}>Built for the Field</h2>
           </div>
 
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-            gap: 24,
-          }}>
-            {FEATURES.map(f => (
+          <div
+            ref={rowRef}
+            className="mb-cards"
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="Membership features"
+            tabIndex={0}
+            onKeyDown={onRowKey}
+          >
+            {FEATURES.map((f, i) => (
               <div
                 key={f.title}
+                className="mb-card"
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${i + 1} of ${FEATURES.length}: ${f.title}`}
                 style={{
                   background: 'var(--bg-card)',
                   border: '1px solid var(--border)',
@@ -181,6 +257,19 @@ export default function Membership() {
                   </div>
                 )}
               </div>
+            ))}
+          </div>
+          {/* Position dots — phone only (CSS). Buttons so keyboard/AT users can jump to a card. */}
+          <div className="mb-dots" role="group" aria-label="Choose feature card">
+            {FEATURES.map((f, i) => (
+              <button
+                key={f.title}
+                type="button"
+                className="mb-dot"
+                aria-label={`Show ${f.title} (${i + 1} of ${FEATURES.length})`}
+                aria-current={i === active ? 'true' : undefined}
+                onClick={() => goTo(i)}
+              />
             ))}
           </div>
         </div>

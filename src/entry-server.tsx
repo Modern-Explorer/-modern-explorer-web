@@ -37,7 +37,7 @@ export function render(url: string): { html: string; head: string } {
             <ScrollToTop />
             <Navbar />
             <BottomNav />
-            <Suspense fallback={<div style={{ minHeight: 'calc(100vh - 72px)' }} />}>
+            <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
               <Routes>
                 <Route path="/"               element={<Home />} />
                 <Route path="/about"          element={<About />} />

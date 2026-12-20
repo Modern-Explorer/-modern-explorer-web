@@ -174,6 +174,8 @@ h1, h2, h3, h4, h5 {
 @media (max-width: 960px) { .grid-3 { grid-template-columns: 1fr 1fr; } .grid-4 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) {
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  /* 1fr = minmax(auto,1fr): a wide child (e.g. /upcoming stats) stretched the column past the viewport and clipped text. */
+  .grid-2 > *, .grid-3 > *, .grid-4 > * { min-width: 0; }
   .section { padding: 64px 0; }
   .btn { padding: 12px 24px; font-size: 13px; }
 }
@@ -355,7 +357,7 @@ h1, h2, h3, h4, h5 {
     /* Lifted to clear the BottomNav (--bn-offset) + orb (64px) + 12px gaps. */
     bottom: calc(var(--bn-offset, 0px) + 88px) !important;
   }
-  .mesa-orb { right: 12px !important; bottom: calc(var(--bn-offset, 0px) + 12px) !important; }
+  /* .mesa-orb position on phones (edge tab) lives in Mesa.tsx. */
 }
 
 /* MESA field note: full-width on phones */
@@ -1222,7 +1224,7 @@ h1, h2, h3, h4, h5 {
   @keyframes bnSheetIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
   .bn-sheet-open .mesa-orb, .bn-sheet-open .mesa-chat, .bn-sheet-open .mesa-field-note-box { visibility: hidden !important; }
   /* Keep footer and its CTAs clear of the bar. */
-  #root > footer { padding-bottom: calc(40px + var(--bn-offset)) !important; }
+  #root > footer { padding-bottom: calc(16px + var(--bn-offset)) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bn-bar, .bn-item, .bn-sheet { transition: none !important; animation: none !important; }

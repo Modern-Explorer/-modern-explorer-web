@@ -85,9 +85,9 @@ function AppInner() {
       <ScrollToTop />
       <Navbar />
       <BottomNav />
-      {/* min-height prevents Footer from appearing above fold while lazy chunks load,
+      {/* min-height (a full 100vh, not 100vh minus the nav) keeps the Footer entirely below the fold, so it never counts as a layout shift when the route renders. It prevents Footer from appearing above fold while lazy chunks load,
           which would cause CLS≈1 when the route renders and pushes Footer down. */}
-      <Suspense fallback={<div style={{ minHeight: 'calc(100vh - 72px)' }} />}>
+      <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
         <Routes>
           <Route path="/"               element={<Home />} />
           <Route path="/about"          element={<About />} />

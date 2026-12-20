@@ -306,6 +306,15 @@ export default function Mesa() {
           86%  { box-shadow:0 0 40px 14px rgba(203,243,110,.6), 0 0 80px 28px rgba(203,243,110,.3);  transform:scale(1.05); }
           100% { box-shadow:0 0 28px 8px rgba(203,243,110,.42), 0 0 56px 18px rgba(203,243,110,.15); transform:scale(1); }
         }
+        @keyframes mesaTabPulse {
+          0%,100% { box-shadow:0 0 6px 1px rgba(203,243,110,.22); }
+          50%     { box-shadow:0 0 12px 3px rgba(203,243,110,.4); }
+        }
+        @keyframes mesaTabNote {
+          0%   { box-shadow:0 0 6px 1px rgba(203,243,110,.3); }
+          25%  { box-shadow:0 0 16px 5px rgba(203,243,110,.85); }
+          100% { box-shadow:0 0 6px 1px rgba(203,243,110,.3); }
+        }
         @keyframes mesaTopoSpin {
           from { transform:rotate(0deg); }
           to   { transform:rotate(360deg); }
@@ -332,6 +341,7 @@ export default function Mesa() {
           animation:mesaPulse 3.4s ease-in-out infinite;
           transition:transform .18s ease, outline-color .18s ease;
         }
+        @media (prefers-reduced-motion: reduce) { .mesa-orb { transition:none !important; } }
         .mesa-orb:hover {
           animation:mesaCrackle .65s ease-in-out infinite;
           transform:scale(1.1);
@@ -377,7 +387,23 @@ export default function Mesa() {
         .mesa-input:focus { outline:none; }
         /* Mobile: clear the BottomNav (--bn-offset = bar + inset + safe area). */
         @media (max-width:767px) {
-          .mesa-orb { bottom:calc(var(--bn-offset, 0px) + 12px); right:16px; }
+          /* Phone: the orb becomes a small tab docked on the right edge, ~40% off-screen, above the
+             BottomNav. Only 16px stays visible = exactly the page gutter (.container padding), so the
+             tab sits in the margin and never reaches text or buttons; an invisible ::after widens the
+             tap area by 12px leftwards. Tapping slides it out (translate, so it composes with the
+             transform-based pulse keyframes) and opens the chat as before. */
+          .mesa-orb { width:44px; height:56px; border-radius:14px 0 0 14px; right:-28px; justify-content:flex-start; padding-left:3px;
+            bottom:calc(var(--bn-offset, 0px) + 16px); translate:0 0; transition:translate .22s ease, outline-color .18s ease; }
+          .mesa-orb svg { width:22px; height:22px; }
+          .mesa-orb::after { content:''; position:absolute; top:-6px; bottom:-6px; left:-12px; right:28px; }
+          /* Small glows only — the desktop keyframes throw 100px+ halos that would tint card text. */
+          .mesa-orb { animation:mesaTabPulse 3.4s ease-in-out infinite; }
+          .mesa-orb.orb-open { animation:mesaTabPulse 1.9s ease-in-out infinite; }
+          .mesa-orb.orb-pulse { animation:mesaTabNote .65s ease-out 5; }
+          @media (prefers-reduced-motion: reduce) { .mesa-orb, .mesa-orb.orb-open, .mesa-orb.orb-pulse { animation:none; } }
+          .mesa-orb:hover { transform:none; }
+          .mesa-orb.orb-open { translate:-28px 0; }
+          .mesa-orb:focus-visible { translate:-28px 0; outline:2px solid #cbf36e; outline-offset:2px; }
           .mesa-chat { bottom:calc(var(--bn-offset, 0px) + 12px + 64px + 12px); right:16px;
             width:calc(100vw - 32px); height:min(530px, calc(100dvh - var(--bn-offset, 0px) - 64px - 12px - 12px - 24px - 72px)); }
           .mesa-note-btn { min-height:48px; }
@@ -580,6 +606,7 @@ export default function Mesa() {
         onClick={() => setOpen(o => !o)}
         title="MESA — Modern Explorer Situational AI"
         aria-label="Open MESA field intelligence"
+        aria-expanded={open}
         style={{ opacity: nearBottom ? 0 : undefined, pointerEvents: nearBottom ? 'none' : undefined, transition: 'opacity 0.4s ease' }}
       >
         <svg viewBox="0 0 80 80" width="44" height="44">
